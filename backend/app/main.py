@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.config.ApplicationConfig import ApplicationConfig
 from app.controller.DialogueController import DialogueController
@@ -65,6 +66,16 @@ def compose_application() -> FastAPI:
         },
     )
     application.state.base_http_client = base_http_client
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            origin.strip()
+            for origin in application_config.cors_allow_origins.split(",")
+            if origin.strip()
+        ],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
     application.include_router(health_controller.router)
     application.include_router(dialogue_controller.router)
     return application
