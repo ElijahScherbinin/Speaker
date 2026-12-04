@@ -87,6 +87,7 @@ export class DialogueChatController {
   }
 
   clearDialogueHistory(): void {
+    this.voiceActivityDetectionService.resetUtteranceState();
     this.dialogueTurnStreamService.interruptStreaming();
     this.audioQueuePlaybackService.clearQueuedChunks();
     this.dialogueHistoryMessages = [];
@@ -94,6 +95,7 @@ export class DialogueChatController {
   }
 
   interruptTutorSpeech(): void {
+    this.voiceActivityDetectionService.resetUtteranceState();
     this.dialogueTurnStreamService.interruptStreaming();
     this.audioQueuePlaybackService.clearQueuedChunks();
   }
@@ -123,6 +125,11 @@ export class DialogueChatController {
 
   private notifyTutorBusyState(): void {
     const isTutorBusy = this.isTutorTurnInFlight || this.audioQueuePlaybackService.isPlaybackActive;
+    if (isTutorBusy) {
+      this.voiceActivityDetectionService.pauseUtteranceDetection();
+    } else {
+      this.voiceActivityDetectionService.resumeUtteranceDetection();
+    }
     this.onTutorBusyChanged(isTutorBusy);
   }
 

@@ -21,6 +21,8 @@ export class VoiceActivityDetectionService {
   private isVoiceDetected = false;
   private lastVoiceTimestamp = 0;
   private isMonitoringLoopStarted = false;
+  private isUtteranceDetectionPaused = false;
+  private isFinalizationInFlight = false;
   private readonly silenceDurationMs: number;
   private readonly voiceLevelThreshold: number;
   private detectionHandlers: VoiceActivityDetectionHandlers | null = null;
@@ -35,6 +37,28 @@ export class VoiceActivityDetectionService {
 
   get isMonitoringActive(): boolean {
     return this.isMonitoringLoopStarted;
+  }
+
+  pauseUtteranceDetection(): void {
+    this.isUtteranceDetectionPaused = true;
+  }
+
+  resumeUtteranceDetection(): void {
+    if (!this.isMonitoringLoopStarted) {
+      return;
+    }
+    this.isUtteranceDetectionPaused = false;
+    this.isVoiceDetected = false;
+    this.smoothedVoiceLevel = 0;
+    this.discardRecordedAudioChunks();
+  }
+
+  resetUtteranceState(): void {
+    this.isVoiceDetected = false;
+    this.smoothedVoiceLevel = 0;
+    this.lastVoiceTimestamp = 0;
+    this.isUtteranceDetectionPaused = false;
+    this.discardRecordedAudioChunks();
   }
 
   async startMonitoring(detectionHandlers: VoiceActivityDetectionHandlers): Promise<void> {
@@ -82,6 +106,9 @@ export class VoiceActivityDetectionService {
     const frameRms = computeAudioFrameRms(frameSamples);
     this.smoothedVoiceLevel = smoothVoiceLevel(this.smoothedVoiceLevel, frameRms);
     this.detectionHandlers.onVoiceLevelChanged(this.smoothedVoiceLevel);
+    if (this.isUtteranceDetectionPaused) {
+      return;
+    }
     const currentTimestamp = Date.now();
     if (this.smoothedVoiceLevel >= this.voiceLevelThreshold) {
       this.isVoiceDetected = true;
@@ -97,21 +124,33 @@ export class VoiceActivityDetectionService {
   }
 
   private async finalizeCurrentUtterance(): Promise<void> {
-    this.isVoiceDetected = false;
-    this.smoothedVoiceLevel = 0;
-    const activeRecorder = this.mediaRecorder;
-    if (activeRecorder === null || activeRecorder.state === 'inactive') {
+    if (this.isFinalizationInFlight) {
       return;
     }
-    const utteranceAudioBlob = await new Promise<Blob>((resolve) => {
-      activeRecorder.onstop = () => {
-        resolve(new Blob(this.recordedAudioChunks, { type: RECORDING_MIME_TYPE }));
-      };
-      activeRecorder.stop();
-    });
-    this.mediaRecorder = this.createActiveRecorder();
-    if (utteranceAudioBlob.size > 0 && this.detectionHandlers !== null) {
-      this.detectionHandlers.onUtteranceRecorded(utteranceAudioBlob);
+    this.isFinalizationInFlight = true;
+    try {
+      this.isVoiceDetected = false;
+      this.smoothedVoiceLevel = 0;
+      const activeRecorder = this.mediaRecorder;
+      if (activeRecorder === null || activeRecorder.state === 'inactive') {
+        return;
+      }
+      const utteranceAudioBlob = await new Promise<Blob>((resolve) => {
+        activeRecorder.onstop = () => {
+          resolve(new Blob(this.recordedAudioChunks, { type: RECORDING_MIME_TYPE }));
+        };
+        activeRecorder.stop();
+      });
+      this.mediaRecorder = this.createActiveRecorder();
+      if (
+        utteranceAudioBlob.size > 0 &&
+        this.detectionHandlers !== null &&
+        !this.isUtteranceDetectionPaused
+      ) {
+        this.detectionHandlers.onUtteranceRecorded(utteranceAudioBlob);
+      }
+    } finally {
+      this.isFinalizationInFlight = false;
     }
   }
 
@@ -146,5 +185,9 @@ export class VoiceActivityDetectionService {
   private releaseMicrophone(): void {
     this.mediaStream?.getTracks().forEach((mediaTrack) => mediaTrack.stop());
     this.mediaStream = null;
+  }
+
+  private discardRecordedAudioChunks(): void {
+    this.recordedAudioChunks = [];
   }
 }
