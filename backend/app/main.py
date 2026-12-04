@@ -7,12 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config.ApplicationConfig import ApplicationConfig
 from app.controller.DialogueController import DialogueController
 from app.controller.HealthController import HealthController
+from app.controller.TutorScenarioController import TutorScenarioController
 from app.repository.BaseHttpClient import BaseHttpClient
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
 from app.service.DialogueTurnService import DialogueTurnService
 from app.service.HealthService import HealthService
+from app.service.TutorPromptService import TutorPromptService
 
 
 @asynccontextmanager
@@ -38,6 +40,7 @@ def compose_application() -> FastAPI:
         base_url=application_config.speaches_base_url,
         http_client=shared_http_client,
     )
+    tutor_prompt_service = TutorPromptService()
     health_service = HealthService(
         chat_completion_repository=chat_completion_repository,
         speech_transcription_repository=speech_transcription_repository,
@@ -45,7 +48,9 @@ def compose_application() -> FastAPI:
     dialogue_turn_service = DialogueTurnService(
         chat_completion_repository=chat_completion_repository,
         application_config=application_config,
+        tutor_prompt_service=tutor_prompt_service,
     )
+    tutor_scenario_controller = TutorScenarioController(tutor_prompt_service)
     health_controller = HealthController(health_service)
     dialogue_controller = DialogueController(
         dialogue_turn_service=dialogue_turn_service,
@@ -78,6 +83,7 @@ def compose_application() -> FastAPI:
     )
     application.include_router(health_controller.router)
     application.include_router(dialogue_controller.router)
+    application.include_router(tutor_scenario_controller.router)
     return application
 
 

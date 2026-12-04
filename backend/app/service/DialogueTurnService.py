@@ -16,10 +16,11 @@ class DialogueTurnService:
         self,
         chat_completion_repository: ChatCompletionRepository,
         application_config: ApplicationConfig,
+        tutor_prompt_service: TutorPromptService,
     ) -> None:
         self._chat_completion_repository = chat_completion_repository
         self._application_config = application_config
-        self._tutor_prompt_service = TutorPromptService()
+        self._tutor_prompt_service = tutor_prompt_service
         self._message_mapper = MessageMapper()
 
     async def process_dialogue_turn(
@@ -44,7 +45,9 @@ class DialogueTurnService:
         )
         async for token_text in self._chat_completion_repository.stream_chat_completion(
             system_prompt=self._tutor_prompt_service.build_system_prompt(
-                dialogue_session.tutor_level, dialogue_session.tutor_scenario
+                dialogue_session.tutor_level,
+                dialogue_session.tutor_scenario,
+                dialogue_turn_request_dto.tutor_correction_mode,
             ),
             dialogue_messages=dialogue_session.dialogue_history_messages,
             llm_model=self._application_config.llm_model,

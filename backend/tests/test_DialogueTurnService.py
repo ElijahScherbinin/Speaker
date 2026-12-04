@@ -11,6 +11,7 @@ from app.dto.MessageDto import MessageDto
 from app.model.DialogueRole import DialogueRole
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.service.DialogueTurnService import DialogueTurnService
+from app.service.TutorPromptService import TutorPromptService
 
 TEST_LLM_TEMPERATURE: float = 0.7
 TEST_CHAT_COMPLETIONS_URL = "http://lmstudio.test/v1/chat/completions"
@@ -29,6 +30,7 @@ def build_dialogue_turn_service() -> DialogueTurnService:
             llm_temperature=TEST_LLM_TEMPERATURE,
             request_timeout_seconds=30.0,
         ),
+        tutor_prompt_service=TutorPromptService(),
     )
 
 
