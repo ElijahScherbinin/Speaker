@@ -99,8 +99,8 @@ const setListenButtonLabel = (isListeningActive: boolean): void => {
   listenButton.textContent = isListeningActive ? 'Stop listening' : 'Start listening';
 };
 
-const setMuteButtonDisabled = (isMuteButtonDisabled: boolean): void => {
-  muteButton.disabled = isMuteButtonDisabled;
+const setMuteButtonDisabled = (isTutorBusy: boolean): void => {
+  muteButton.disabled = !isTutorBusy;
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {

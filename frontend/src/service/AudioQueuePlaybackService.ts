@@ -2,6 +2,7 @@ export class AudioQueuePlaybackService {
   private readonly audioElement: HTMLAudioElement;
   private ttsQueuePendingItems: string[] = [];
   private isPlaybackBusy = false;
+  private resolveCurrentChunkPlayback: (() => void) | null = null;
   private onQueueDrained: () => void = () => {};
 
   constructor() {
@@ -27,6 +28,8 @@ export class AudioQueuePlaybackService {
     this.ttsQueuePendingItems = [];
     this.audioElement.pause();
     if (this.isPlaybackBusy) {
+      this.resolveCurrentChunkPlayback?.();
+      this.resolveCurrentChunkPlayback = null;
       this.isPlaybackBusy = false;
       this.onQueueDrained();
     }
@@ -34,7 +37,7 @@ export class AudioQueuePlaybackService {
 
   private async playQueuedChunks(): Promise<void> {
     this.isPlaybackBusy = true;
-    while (this.ttsQueuePendingItems.length > 0) {
+    while (this.ttsQueuePendingItems.length > 0 && this.isPlaybackBusy) {
       const speechChunkUrl = this.ttsQueuePendingItems.shift();
       if (speechChunkUrl === undefined) {
         continue;
@@ -47,20 +50,24 @@ export class AudioQueuePlaybackService {
 
   private playSingleChunk(speechChunkUrl: string): Promise<void> {
     return new Promise((resolve) => {
-      const onEnded = () => {
+      const detachPlaybackListeners = () => {
         this.audioElement.removeEventListener('ended', onEnded);
         this.audioElement.removeEventListener('error', onError);
+        this.resolveCurrentChunkPlayback = null;
+      };
+      const onEnded = () => {
+        detachPlaybackListeners();
         resolve();
       };
       const onError = () => {
-        this.audioElement.removeEventListener('ended', onEnded);
-        this.audioElement.removeEventListener('error', onError);
+        detachPlaybackListeners();
         resolve();
       };
       this.audioElement.addEventListener('ended', onEnded);
       this.audioElement.addEventListener('error', onError);
+      this.resolveCurrentChunkPlayback = resolve;
       this.audioElement.src = speechChunkUrl;
-      void this.audioElement.play();
+      this.audioElement.play().catch(() => undefined);
     });
   }
 }

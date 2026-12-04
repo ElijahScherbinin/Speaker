@@ -99,7 +99,7 @@ export class DialogueChatController {
   }
 
   private async handleDetectedUtterance(utteranceAudioBlob: Blob): Promise<void> {
-    if (this.isTutorTurnInFlight) {
+    if (this.isTutorTurnInFlight || this.audioQueuePlaybackService.isPlaybackActive) {
       this.onStatusChanged('Skipped while tutor was speaking');
       return;
     }
@@ -116,6 +116,7 @@ export class DialogueChatController {
       this.appendUserMessageWithTranscription(transcriptionResponseDto.transcribed_text);
       await this.requestTutorTurn();
     } finally {
+      this.isTutorTurnInFlight = false;
       this.notifyTutorBusyState();
     }
   }
