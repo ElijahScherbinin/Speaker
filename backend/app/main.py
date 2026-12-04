@@ -5,13 +5,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config.ApplicationConfig import ApplicationConfig
+from app.controller.CorrectionController import CorrectionController
 from app.controller.DialogueController import DialogueController
 from app.controller.HealthController import HealthController
 from app.controller.TutorScenarioController import TutorScenarioController
+from app.mapper.CorrectionMapper import CorrectionMapper
 from app.repository.BaseHttpClient import BaseHttpClient
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
+from app.service.CorrectionAnalysisService import CorrectionAnalysisService
 from app.service.DialogueTurnService import DialogueTurnService
 from app.service.HealthService import HealthService
 from app.service.TutorPromptService import TutorPromptService
@@ -41,6 +44,11 @@ def compose_application() -> FastAPI:
         http_client=shared_http_client,
     )
     tutor_prompt_service = TutorPromptService()
+    correction_analysis_service = CorrectionAnalysisService(
+        chat_completion_repository=chat_completion_repository,
+        application_config=application_config,
+        correction_mapper=CorrectionMapper(),
+    )
     health_service = HealthService(
         chat_completion_repository=chat_completion_repository,
         speech_transcription_repository=speech_transcription_repository,
@@ -51,6 +59,7 @@ def compose_application() -> FastAPI:
         tutor_prompt_service=tutor_prompt_service,
     )
     tutor_scenario_controller = TutorScenarioController(tutor_prompt_service)
+    correction_controller = CorrectionController(correction_analysis_service)
     health_controller = HealthController(health_service)
     dialogue_controller = DialogueController(
         dialogue_turn_service=dialogue_turn_service,
@@ -84,6 +93,7 @@ def compose_application() -> FastAPI:
     application.include_router(health_controller.router)
     application.include_router(dialogue_controller.router)
     application.include_router(tutor_scenario_controller.router)
+    application.include_router(correction_controller.router)
     return application
 
 
