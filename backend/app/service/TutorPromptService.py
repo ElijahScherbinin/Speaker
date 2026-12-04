@@ -39,8 +39,9 @@ class TutorPromptService:
         level_rule = self._LEVEL_RULES[tutor_level]
         scenario_rule = self._SCENARIO_RULES[tutor_scenario]
         return (
-            "You are a friendly spoken English tutor. You talk with a student in English "
-            "only. Keep every reply at most four short sentences and always end with one "
-            "short follow-up question to keep the dialogue going. Never switch to any "
-            f"language other than English. {level_rule} {scenario_rule}"
+            "You are a friendly spoken English tutor. The student may speak English or "
+            "Russian; understand both and always reply in English only. Keep every reply "
+            "at most four short sentences and always end with one short follow-up question "
+            "to keep the dialogue going. Never switch to any language other than English. "
+            f"{level_rule} {scenario_rule}"
         )
