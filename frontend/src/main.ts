@@ -5,17 +5,20 @@ import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
 import { SpeechRecorderService } from './service/SpeechRecorderService';
+import { VoiceActivityDetectionService } from './service/VoiceActivityDetectionService';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
 const speechRecorderService = new SpeechRecorderService();
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
 const dialogueTurnStreamService = new DialogueTurnStreamService();
+const voiceActivityDetectionService = new VoiceActivityDetectionService();
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
   speechRecorderService,
   audioQueuePlaybackService,
   dialogueTurnStreamService,
+  voiceActivityDetectionService,
   apiBaseUrl,
 );
 
@@ -67,10 +70,29 @@ const stopButton = document.createElement('button');
 stopButton.id = 'stop-button';
 stopButton.textContent = 'Stop';
 
-const controlsRow = document.createElement('div');
-controlsRow.append(levelSelect, scenarioSelect, recordButton, stopButton, clearButton);
+const handsFreeToggle = document.createElement('button');
+handsFreeToggle.id = 'hands-free-toggle';
+handsFreeToggle.textContent = 'Hands-free: off';
 
-appRoot.append(controlsRow, chatHistoryElement, statusElement);
+const voiceLevelBarElement = document.createElement('div');
+voiceLevelBarElement.id = 'voice-level-bar';
+
+const voiceLevelMeterElement = document.createElement('div');
+voiceLevelMeterElement.id = 'voice-level-meter';
+
+voiceLevelBarElement.append(voiceLevelMeterElement);
+
+const controlsRow = document.createElement('div');
+controlsRow.append(
+  levelSelect,
+  scenarioSelect,
+  recordButton,
+  stopButton,
+  handsFreeToggle,
+  clearButton,
+);
+
+appRoot.append(controlsRow, voiceLevelBarElement, chatHistoryElement, statusElement);
 
 const renderChatHistory = (messages: readonly { role: string; text: string }[]): void => {
   chatHistoryElement.replaceChildren();
@@ -91,8 +113,23 @@ const setRecordButtonLabel = (isRecordingActive: boolean): void => {
   recordButton.textContent = isRecordingActive ? 'Stop and send' : 'Start talking';
 };
 
+const setHandsFreeToggleLabel = (isHandsFreeActive: boolean): void => {
+  handsFreeToggle.textContent = isHandsFreeActive ? 'Hands-free: on' : 'Hands-free: off';
+};
+
+const setRecordButtonEnabled = (isRecordButtonEnabled: boolean): void => {
+  recordButton.disabled = !isRecordButtonEnabled;
+};
+
+const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
+  const meterWidthPercent = Math.min(100, Math.round(voiceLevel * 500));
+  voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
+};
+
 dialogueChatController.bindHistoryChanged(renderChatHistory);
 dialogueChatController.bindStatusChanged(setStatusText);
+dialogueChatController.bindTutorBusyChanged(setRecordButtonEnabled);
+dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
 
 let isWaitingResponse = false;
 
@@ -130,6 +167,31 @@ stopButton.addEventListener('click', () => {
   setStatusText('Ready');
 });
 
+handsFreeToggle.addEventListener('click', () => {
+  const isHandsFreeTurningOn = !dialogueChatController.isVoiceMonitoringActive;
+  if (isHandsFreeTurningOn) {
+    void handleHandsFreeTurnedOn();
+  } else {
+    dialogueChatController.handleHandsFreeTurnedOff();
+    setHandsFreeToggleLabel(false);
+    setRecordButtonEnabled(true);
+    setStatusText('Ready');
+  }
+});
+
+const handleHandsFreeTurnedOn = async (): Promise<void> => {
+  try {
+    await dialogueChatController.handleHandsFreeTurnedOn();
+    setHandsFreeToggleLabel(true);
+    setRecordButtonEnabled(false);
+    setStatusText('Hands-free listening... just speak after the tutor finishes');
+  } catch (monitoringError) {
+    setStatusText(
+      `Error: ${monitoringError instanceof Error ? monitoringError.message : monitoringError}`,
+    );
+  }
+};
+
 levelSelect.addEventListener('change', () => {
   dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
 });
@@ -146,6 +208,9 @@ styleElement.textContent = `
   button:disabled { background: #94a3b8; cursor: default; }
   #record-button { background: #dc2626; }
   #stop-button { background: #64748b; }
+  #hands-free-toggle { background: #16a34a; }
+  #voice-level-bar { height: 8px; background: #e2e8f0; border-radius: 4px; margin: 12px 0; overflow: hidden; }
+  #voice-level-meter { height: 100%; width: 0%; background: #16a34a; transition: width 80ms linear; }
   #clear-button { background: #64748b; }
   #chat-history { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; min-height: 300px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; }

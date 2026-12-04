@@ -2,6 +2,7 @@ export class AudioQueuePlaybackService {
   private readonly audioElement: HTMLAudioElement;
   private ttsQueuePendingItems: string[] = [];
   private isPlaybackBusy = false;
+  private onQueueDrained: () => void = () => {};
 
   constructor() {
     this.audioElement = new Audio();
@@ -9,6 +10,10 @@ export class AudioQueuePlaybackService {
 
   get isPlaybackActive(): boolean {
     return this.isPlaybackBusy;
+  }
+
+  bindQueueDrained(onQueueDrained: () => void): void {
+    this.onQueueDrained = onQueueDrained;
   }
 
   enqueueSpeechChunk(speechChunkUrl: string): void {
@@ -21,7 +26,10 @@ export class AudioQueuePlaybackService {
   clearQueuedChunks(): void {
     this.ttsQueuePendingItems = [];
     this.audioElement.pause();
-    this.isPlaybackBusy = false;
+    if (this.isPlaybackBusy) {
+      this.isPlaybackBusy = false;
+      this.onQueueDrained();
+    }
   }
 
   private async playQueuedChunks(): Promise<void> {
@@ -34,6 +42,7 @@ export class AudioQueuePlaybackService {
       await this.playSingleChunk(speechChunkUrl);
     }
     this.isPlaybackBusy = false;
+    this.onQueueDrained();
   }
 
   private playSingleChunk(speechChunkUrl: string): Promise<void> {

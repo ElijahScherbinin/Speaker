@@ -8,31 +8,38 @@ import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
 import { SpeechRecorderService } from '../service/SpeechRecorderService';
+import { VoiceActivityDetectionService } from '../service/VoiceActivityDetectionService';
 
 export class DialogueChatController {
   private readonly speakerApiClient: SpeakerApiClient;
   private readonly speechRecorderService: SpeechRecorderService;
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
   private readonly dialogueTurnStreamService: DialogueTurnStreamService;
+  private readonly voiceActivityDetectionService: VoiceActivityDetectionService;
   private readonly messageMapper: MessageMapper;
   private dialogueHistoryMessages: Message[] = [];
   private tutorLevel: TutorLevel = TutorLevel.BEGINNER;
   private tutorScenario: TutorScenario = TutorScenario.FREE_TALK;
   private apiBaseUrl: string;
+  private isTutorTurnInFlight = false;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
+  private onTutorBusyChanged: (isTutorBusy: boolean) => void = () => {};
+  private onVoiceLevelChanged: (voiceLevel: number) => void = () => {};
 
   constructor(
     speakerApiClient: SpeakerApiClient,
     speechRecorderService: SpeechRecorderService,
     audioQueuePlaybackService: AudioQueuePlaybackService,
     dialogueTurnStreamService: DialogueTurnStreamService,
+    voiceActivityDetectionService: VoiceActivityDetectionService,
     apiBaseUrl: string,
   ) {
     this.speakerApiClient = speakerApiClient;
     this.speechRecorderService = speechRecorderService;
     this.audioQueuePlaybackService = audioQueuePlaybackService;
     this.dialogueTurnStreamService = dialogueTurnStreamService;
+    this.voiceActivityDetectionService = voiceActivityDetectionService;
     this.messageMapper = new MessageMapper();
     this.apiBaseUrl = apiBaseUrl;
   }
@@ -45,12 +52,42 @@ export class DialogueChatController {
     this.onStatusChanged = onStatusChanged;
   }
 
+  bindTutorBusyChanged(onTutorBusyChanged: (isTutorBusy: boolean) => void): void {
+    this.onTutorBusyChanged = onTutorBusyChanged;
+  }
+
+  bindVoiceLevelChanged(onVoiceLevelChanged: (voiceLevel: number) => void): void {
+    this.onVoiceLevelChanged = onVoiceLevelChanged;
+  }
+
   setTutorLevel(tutorLevel: TutorLevel): void {
     this.tutorLevel = tutorLevel;
   }
 
   setTutorScenario(tutorScenario: TutorScenario): void {
     this.tutorScenario = tutorScenario;
+  }
+
+  async handleHandsFreeTurnedOn(): Promise<void> {
+    this.audioQueuePlaybackService.bindQueueDrained(() => {
+      this.onTutorBusyChanged(false);
+    });
+    await this.voiceActivityDetectionService.startMonitoring({
+      onUtteranceRecorded: (utteranceAudioBlob: Blob) => {
+        void this.handleDetectedUtterance(utteranceAudioBlob);
+      },
+      onVoiceLevelChanged: (voiceLevel: number) => {
+        this.onVoiceLevelChanged(voiceLevel);
+      },
+    });
+  }
+
+  handleHandsFreeTurnedOff(): void {
+    void this.voiceActivityDetectionService.stopMonitoring();
+  }
+
+  get isVoiceMonitoringActive(): boolean {
+    return this.voiceActivityDetectionService.isMonitoringActive;
   }
 
   clearDialogueHistory(): void {
@@ -73,15 +110,29 @@ export class DialogueChatController {
   async handleRecordingStopped(): Promise<void> {
     this.onStatusChanged('Transcribing...');
     const recordedAudioBlob = await this.speechRecorderService.stopRecording();
-    const transcriptionResponseDto: TranscriptionResponseDto =
-      await this.speakerApiClient.transcribeRecordedAudio(recordedAudioBlob, 'user-speech.webm');
-    const userMessage: Message = {
-      role: DialogueRole.USER,
-      text: transcriptionResponseDto.transcribed_text,
-    };
-    this.dialogueHistoryMessages = [...this.dialogueHistoryMessages, userMessage];
-    this.onHistoryChanged(this.dialogueHistoryMessages);
-    await this.requestTutorTurn();
+    await this.submitUtteranceAudio(recordedAudioBlob);
+  }
+
+  private async handleDetectedUtterance(utteranceAudioBlob: Blob): Promise<void> {
+    if (this.isTutorTurnInFlight) {
+      this.onStatusChanged('Skipped while tutor was speaking');
+      return;
+    }
+    await this.submitUtteranceAudio(utteranceAudioBlob);
+  }
+
+  private async submitUtteranceAudio(utteranceAudioBlob: Blob): Promise<void> {
+    this.isTutorTurnInFlight = true;
+    this.onTutorBusyChanged(true);
+    try {
+      this.onStatusChanged('Transcribing...');
+      const transcriptionResponseDto: TranscriptionResponseDto =
+        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.webm');
+      this.appendUserMessageWithTranscription(transcriptionResponseDto.transcribed_text);
+      await this.requestTutorTurn();
+    } finally {
+      this.onTutorBusyChanged(this.audioQueuePlaybackService.isPlaybackActive);
+    }
   }
 
   private async requestTutorTurn(): Promise<void> {
@@ -125,6 +176,12 @@ export class DialogueChatController {
     });
     const synthesizedSpeechUrl = URL.createObjectURL(synthesizedSpeechBlob);
     this.audioQueuePlaybackService.enqueueSpeechChunk(synthesizedSpeechUrl);
+  }
+
+  private appendUserMessageWithTranscription(transcribedText: string): void {
+    const userMessage: Message = { role: DialogueRole.USER, text: transcribedText };
+    this.dialogueHistoryMessages = [...this.dialogueHistoryMessages, userMessage];
+    this.onHistoryChanged(this.dialogueHistoryMessages);
   }
 
   private obtainLastUserText(): string {
