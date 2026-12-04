@@ -1,4 +1,8 @@
+import json
+from collections.abc import AsyncIterator
+
 from fastapi import APIRouter, Response, UploadFile
+from fastapi.responses import StreamingResponse
 
 from app.config.ApplicationConfig import ApplicationConfig
 from app.dto.DialogueTurnRequestDto import DialogueTurnRequestDto
@@ -8,6 +12,8 @@ from app.dto.TranscriptionResponseDto import TranscriptionResponseDto
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
 from app.service.DialogueTurnService import DialogueTurnService
+
+STREAM_DONE_EVENT_NAME = "done"
 
 
 class DialogueController:
@@ -38,6 +44,13 @@ class DialogueController:
             summary="Returns the tutor reply for one dialogue turn",
         )
         self.router.add_api_route(
+            path="/turn/stream",
+            endpoint=self.stream_dialogue_turn,
+            methods=["POST"],
+            response_class=StreamingResponse,
+            summary="Streams the tutor reply for one dialogue turn as SSE events",
+        )
+        self.router.add_api_route(
             path="/synthesize",
             endpoint=self.synthesize_tutor_speech,
             methods=["POST"],
@@ -62,6 +75,15 @@ class DialogueController:
     ) -> DialogueTurnResponseDto:
         return await self._dialogue_turn_service.process_dialogue_turn(dialogue_turn_request_dto)
 
+    async def stream_dialogue_turn(
+        self, dialogue_turn_request_dto: DialogueTurnRequestDto
+    ) -> StreamingResponse:
+        return StreamingResponse(
+            self._stream_turn_events(dialogue_turn_request_dto),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     async def synthesize_tutor_speech(
         self, speech_synthesis_request_dto: SpeechSynthesisRequestDto
     ) -> Response:
@@ -75,3 +97,12 @@ class DialogueController:
             content=synthesized_speech_bytes,
             media_type="audio/wav",
         )
+
+    async def _stream_turn_events(
+        self, dialogue_turn_request_dto: DialogueTurnRequestDto
+    ) -> AsyncIterator[str]:
+        async for token_text in self._dialogue_turn_service.stream_dialogue_turn(
+            dialogue_turn_request_dto
+        ):
+            yield f"event: token\ndata: {json.dumps(token_text)}\n\n"
+        yield f"event: {STREAM_DONE_EVENT_NAME}\ndata: {{}}\n\n"

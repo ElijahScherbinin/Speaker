@@ -3,16 +3,20 @@ import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
+import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
 import { SpeechRecorderService } from './service/SpeechRecorderService';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
 const speechRecorderService = new SpeechRecorderService();
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
+const dialogueTurnStreamService = new DialogueTurnStreamService();
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
   speechRecorderService,
   audioQueuePlaybackService,
+  dialogueTurnStreamService,
+  apiBaseUrl,
 );
 
 const appRoot = document.querySelector<HTMLDivElement>('#app');
@@ -59,8 +63,12 @@ const clearButton = document.createElement('button');
 clearButton.id = 'clear-button';
 clearButton.textContent = 'Clear chat';
 
+const stopButton = document.createElement('button');
+stopButton.id = 'stop-button';
+stopButton.textContent = 'Stop';
+
 const controlsRow = document.createElement('div');
-controlsRow.append(levelSelect, scenarioSelect, recordButton, clearButton);
+controlsRow.append(levelSelect, scenarioSelect, recordButton, stopButton, clearButton);
 
 appRoot.append(controlsRow, chatHistoryElement, statusElement);
 
@@ -117,6 +125,11 @@ clearButton.addEventListener('click', () => {
   setStatusText('Ready');
 });
 
+stopButton.addEventListener('click', () => {
+  dialogueChatController.interruptTutorSpeech();
+  setStatusText('Ready');
+});
+
 levelSelect.addEventListener('change', () => {
   dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
 });
@@ -132,6 +145,7 @@ styleElement.textContent = `
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
   #record-button { background: #dc2626; }
+  #stop-button { background: #64748b; }
   #clear-button { background: #64748b; }
   #chat-history { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; min-height: 300px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; }

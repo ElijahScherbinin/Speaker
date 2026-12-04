@@ -1,8 +1,4 @@
-import type {
-  DialogueTurnRequestDto,
-  DialogueTurnResponseDto,
-  TranscriptionResponseDto,
-} from '../dto/DialogueDtos';
+import type { DialogueTurnRequestDto, TranscriptionResponseDto } from '../dto/DialogueDtos';
 import { MessageMapper } from '../mapper/MessageMapper';
 import { DialogueRole } from '../model/DialogueRole';
 import { type Message } from '../model/Message';
@@ -10,16 +6,19 @@ import { TutorLevel } from '../model/TutorLevel';
 import { TutorScenario } from '../model/TutorScenario';
 import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
+import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
 import { SpeechRecorderService } from '../service/SpeechRecorderService';
 
 export class DialogueChatController {
   private readonly speakerApiClient: SpeakerApiClient;
   private readonly speechRecorderService: SpeechRecorderService;
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
+  private readonly dialogueTurnStreamService: DialogueTurnStreamService;
   private readonly messageMapper: MessageMapper;
   private dialogueHistoryMessages: Message[] = [];
   private tutorLevel: TutorLevel = TutorLevel.BEGINNER;
   private tutorScenario: TutorScenario = TutorScenario.FREE_TALK;
+  private apiBaseUrl: string;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
 
@@ -27,11 +26,15 @@ export class DialogueChatController {
     speakerApiClient: SpeakerApiClient,
     speechRecorderService: SpeechRecorderService,
     audioQueuePlaybackService: AudioQueuePlaybackService,
+    dialogueTurnStreamService: DialogueTurnStreamService,
+    apiBaseUrl: string,
   ) {
     this.speakerApiClient = speakerApiClient;
     this.speechRecorderService = speechRecorderService;
     this.audioQueuePlaybackService = audioQueuePlaybackService;
+    this.dialogueTurnStreamService = dialogueTurnStreamService;
     this.messageMapper = new MessageMapper();
+    this.apiBaseUrl = apiBaseUrl;
   }
 
   bindHistoryChanged(onHistoryChanged: (messages: readonly Message[]) => void): void {
@@ -51,9 +54,15 @@ export class DialogueChatController {
   }
 
   clearDialogueHistory(): void {
-    this.dialogueHistoryMessages = [];
+    this.dialogueTurnStreamService.interruptStreaming();
     this.audioQueuePlaybackService.clearQueuedChunks();
+    this.dialogueHistoryMessages = [];
     this.onHistoryChanged(this.dialogueHistoryMessages);
+  }
+
+  interruptTutorSpeech(): void {
+    this.dialogueTurnStreamService.interruptStreaming();
+    this.audioQueuePlaybackService.clearQueuedChunks();
   }
 
   async handleRecordingStarted(): Promise<void> {
@@ -77,27 +86,45 @@ export class DialogueChatController {
 
   private async requestTutorTurn(): Promise<void> {
     this.onStatusChanged('Tutor is thinking...');
+    const tutorMessage: Message = { role: DialogueRole.TUTOR, text: '' };
+    this.dialogueHistoryMessages = [...this.dialogueHistoryMessages, tutorMessage];
     const dialogueTurnRequestDto: DialogueTurnRequestDto = {
-      dialogue_history_messages: this.messageMapper.toDtoList(this.dialogueHistoryMessages),
+      dialogue_history_messages: this.messageMapper.toDtoList(
+        this.dialogueHistoryMessages.slice(0, -1),
+      ),
       user_text: this.obtainLastUserText(),
       tutor_level: this.tutorLevel,
       tutor_scenario: this.tutorScenario,
     };
-    const dialogueTurnResponseDto: DialogueTurnResponseDto =
-      await this.speakerApiClient.sendDialogueTurn(dialogueTurnRequestDto);
-    const tutorMessage: Message = {
-      role: DialogueRole.TUTOR,
-      text: dialogueTurnResponseDto.tutor_text,
-    };
-    this.dialogueHistoryMessages = [...this.dialogueHistoryMessages, tutorMessage];
-    this.onHistoryChanged(this.dialogueHistoryMessages);
-    this.onStatusChanged('Tutor is speaking...');
+    await this.dialogueTurnStreamService.streamDialogueTurn(
+      JSON.stringify(dialogueTurnRequestDto),
+      this.apiBaseUrl,
+      {
+        onToken: (tokenText: string) => {
+          tutorMessage.text += tokenText;
+          this.onHistoryChanged(this.dialogueHistoryMessages);
+        },
+        onSentenceComplete: (sentenceText: string) => {
+          void this.enqueueSentenceSpeech(sentenceText);
+        },
+        onDone: () => {
+          this.onStatusChanged('Ready');
+        },
+        onError: (streamError: unknown) => {
+          this.onStatusChanged(
+            `Error: ${streamError instanceof Error ? streamError.message : streamError}`,
+          );
+        },
+      },
+    );
+  }
+
+  private async enqueueSentenceSpeech(sentenceText: string): Promise<void> {
     const synthesizedSpeechBlob = await this.speakerApiClient.synthesizeTutorSpeech({
-      text: dialogueTurnResponseDto.tutor_text,
+      text: sentenceText,
     });
     const synthesizedSpeechUrl = URL.createObjectURL(synthesizedSpeechBlob);
     this.audioQueuePlaybackService.enqueueSpeechChunk(synthesizedSpeechUrl);
-    this.onStatusChanged('Ready');
   }
 
   private obtainLastUserText(): string {
