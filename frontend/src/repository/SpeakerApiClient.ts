@@ -17,7 +17,7 @@ export class SpeakerApiClient {
     recordedAudioFileName: string,
   ): Promise<TranscriptionResponseDto> {
     const recordedAudioFormData = new FormData();
-    recordedAudioFormData.append('file', recordedAudioBlob, recordedAudioFileName);
+    recordedAudioFormData.append('recorded_audio', recordedAudioBlob, recordedAudioFileName);
     const response = await fetch(`${this.apiBaseUrl}/api/dialogue/transcribe`, {
       method: 'POST',
       body: recordedAudioFormData,
