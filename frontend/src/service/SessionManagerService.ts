@@ -24,6 +24,10 @@ export class SessionManagerService {
     return this.currentDialogueSession;
   }
 
+  restoreSession(restoredDialogueSession: DialogueSession): void {
+    this.currentDialogueSession = restoredDialogueSession;
+  }
+
   appendMessage(message: Message): void {
     this.currentDialogueSession = {
       ...this.currentDialogueSession,

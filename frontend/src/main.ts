@@ -289,6 +289,28 @@ window.addEventListener('pagehide', () => {
   persistCurrentSession();
 });
 
+const restoreLatestSession = (): void => {
+  const storedSessionDtos = localSessionStorageService.loadSessionHistory();
+  const latestStoredSessionDto = storedSessionDtos[0];
+  if (latestStoredSessionDto === undefined) {
+    return;
+  }
+  const restoredSession = dialogueSessionMapper.toDomain(latestStoredSessionDto);
+  if (restoredSession === null || restoredSession.messages.length === 0) {
+    return;
+  }
+  sessionManagerService.restoreSession(restoredSession);
+  dialogueChatController.restoreDialogueHistory(restoredSession.messages);
+  renderCorrectionPanel(restoredSession.corrections);
+  levelSelect.value = restoredSession.tutorLevel;
+  scenarioSelect.value = restoredSession.tutorScenario;
+  dialogueChatController.setTutorLevel(restoredSession.tutorLevel);
+  dialogueChatController.setTutorScenario(restoredSession.tutorScenario);
+  setStatusText('Previous session restored');
+};
+
+restoreLatestSession();
+
 const styleElement = document.createElement('style');
 styleElement.textContent = `
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f5f7fa; }

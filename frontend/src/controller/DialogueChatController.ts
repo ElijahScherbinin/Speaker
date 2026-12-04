@@ -111,6 +111,11 @@ export class DialogueChatController {
     this.onHistoryChanged(this.dialogueHistoryMessages);
   }
 
+  restoreDialogueHistory(restoredMessages: readonly Message[]): void {
+    this.dialogueHistoryMessages = [...restoredMessages];
+    this.onHistoryChanged(this.dialogueHistoryMessages);
+  }
+
   interruptTutorSpeech(): void {
     this.voiceActivityDetectionService.resetUtteranceState();
     this.dialogueTurnStreamService.interruptStreaming();
