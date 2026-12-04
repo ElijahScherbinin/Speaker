@@ -15,6 +15,7 @@ export interface DialogueTurnRequestDto {
   user_text: string;
   tutor_level: string;
   tutor_scenario: string;
+  tutor_correction_mode: string;
 }
 
 export interface DialogueTurnResponseDto {

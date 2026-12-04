@@ -1,7 +1,10 @@
 import type { DialogueTurnRequestDto, TranscriptionResponseDto } from '../dto/DialogueDtos';
+import { CorrectionMapper } from '../mapper/CorrectionMapper';
 import { MessageMapper } from '../mapper/MessageMapper';
 import { DialogueRole } from '../model/DialogueRole';
+import { type Correction } from '../model/Correction';
 import { type Message } from '../model/Message';
+import { TutorCorrectionMode } from '../model/TutorCorrectionMode';
 import { TutorLevel } from '../model/TutorLevel';
 import { TutorScenario } from '../model/TutorScenario';
 import { SpeakerApiClient } from '../repository/SpeakerApiClient';
@@ -15,15 +18,18 @@ export class DialogueChatController {
   private readonly dialogueTurnStreamService: DialogueTurnStreamService;
   private readonly voiceActivityDetectionService: VoiceActivityDetectionService;
   private readonly messageMapper: MessageMapper;
+  private readonly correctionMapper: CorrectionMapper;
   private dialogueHistoryMessages: Message[] = [];
   private tutorLevel: TutorLevel = TutorLevel.BEGINNER;
   private tutorScenario: TutorScenario = TutorScenario.FREE_TALK;
+  private tutorCorrectionMode: TutorCorrectionMode = TutorCorrectionMode.GENTLE;
   private apiBaseUrl: string;
   private isTutorTurnInFlight = false;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
   private onTutorBusyChanged: (isTutorBusy: boolean) => void = () => {};
   private onVoiceLevelChanged: (voiceLevel: number) => void = () => {};
+  private onCorrectionsAnalyzed: (corrections: readonly Correction[]) => void = () => {};
 
   constructor(
     speakerApiClient: SpeakerApiClient,
@@ -37,6 +43,7 @@ export class DialogueChatController {
     this.dialogueTurnStreamService = dialogueTurnStreamService;
     this.voiceActivityDetectionService = voiceActivityDetectionService;
     this.messageMapper = new MessageMapper();
+    this.correctionMapper = new CorrectionMapper();
     this.apiBaseUrl = apiBaseUrl;
     this.audioQueuePlaybackService.bindQueueDrained(() => {
       this.notifyTutorBusyState();
@@ -59,12 +66,22 @@ export class DialogueChatController {
     this.onVoiceLevelChanged = onVoiceLevelChanged;
   }
 
+  bindCorrectionsAnalyzed(
+    onCorrectionsAnalyzed: (corrections: readonly Correction[]) => void,
+  ): void {
+    this.onCorrectionsAnalyzed = onCorrectionsAnalyzed;
+  }
+
   setTutorLevel(tutorLevel: TutorLevel): void {
     this.tutorLevel = tutorLevel;
   }
 
   setTutorScenario(tutorScenario: TutorScenario): void {
     this.tutorScenario = tutorScenario;
+  }
+
+  setTutorCorrectionMode(tutorCorrectionMode: TutorCorrectionMode): void {
+    this.tutorCorrectionMode = tutorCorrectionMode;
   }
 
   async handleListeningStarted(): Promise<void> {
@@ -117,6 +134,7 @@ export class DialogueChatController {
         await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.webm');
       this.appendUserMessageWithTranscription(transcriptionResponseDto.transcribed_text);
       await this.requestTutorTurn();
+      await this.requestCorrectionAnalysis(transcriptionResponseDto.transcribed_text);
     } finally {
       this.isTutorTurnInFlight = false;
       this.notifyTutorBusyState();
@@ -144,6 +162,7 @@ export class DialogueChatController {
       user_text: this.obtainLastUserText(),
       tutor_level: this.tutorLevel,
       tutor_scenario: this.tutorScenario,
+      tutor_correction_mode: this.tutorCorrectionMode,
     };
     await this.dialogueTurnStreamService.streamDialogueTurn(
       JSON.stringify(dialogueTurnRequestDto),
@@ -187,5 +206,26 @@ export class DialogueChatController {
       .reverse()
       .find((message) => message.role === 'user');
     return lastUserMessage?.text ?? '';
+  }
+
+  private async requestCorrectionAnalysis(analyzedUserText: string): Promise<void> {
+    if (this.tutorCorrectionMode === TutorCorrectionMode.GENTLE) {
+      return;
+    }
+    this.onStatusChanged('Analyzing mistakes...');
+    try {
+      const correctionReportDto = await this.speakerApiClient.analyzeStudentUtterance({
+        user_text: analyzedUserText,
+        tutor_level: this.tutorLevel,
+      });
+      const analyzedCorrections = this.correctionMapper.toDomainList(
+        correctionReportDto.corrections,
+      );
+      this.onCorrectionsAnalyzed(analyzedCorrections);
+    } catch {
+      this.onStatusChanged('Correction analysis unavailable');
+    } finally {
+      this.onStatusChanged('Ready');
+    }
   }
 }

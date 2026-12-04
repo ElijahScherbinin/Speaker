@@ -1,9 +1,16 @@
 import { DialogueChatController } from './controller/DialogueChatController';
+import { DialogueSessionMapper } from './mapper/DialogueSessionMapper';
+import { CorrectionCategory } from './model/CorrectionCategory';
+import { type Correction } from './model/Correction';
+import { DialogueRole } from './model/DialogueRole';
+import { TutorCorrectionMode } from './model/TutorCorrectionMode';
 import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
+import { LocalSessionStorageService } from './repository/LocalSessionStorageService';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
+import { SessionManagerService } from './service/SessionManagerService';
 import { VoiceActivityDetectionService } from './service/VoiceActivityDetectionService';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
@@ -11,6 +18,9 @@ const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
 const dialogueTurnStreamService = new DialogueTurnStreamService();
 const voiceActivityDetectionService = new VoiceActivityDetectionService();
+const sessionManagerService = new SessionManagerService();
+const localSessionStorageService = new LocalSessionStorageService(window.localStorage);
+const dialogueSessionMapper = new DialogueSessionMapper();
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
   audioQueuePlaybackService,
@@ -24,32 +34,45 @@ if (appRoot === null) {
   throw new Error('Application root element is missing');
 }
 
-const levelSelect = document.createElement('select');
-levelSelect.id = 'tutor-level';
-for (const tutorLevel of Object.values(TutorLevel)) {
-  const levelOption = document.createElement('option');
-  levelOption.value = tutorLevel;
-  levelOption.textContent = tutorLevel;
-  if (tutorLevel === TutorLevel.BEGINNER) {
-    levelOption.selected = true;
+const buildEnumSelect = <T extends string>(
+  selectId: string,
+  enumValues: readonly T[],
+  selectedValue: T,
+): HTMLSelectElement => {
+  const enumSelect = document.createElement('select');
+  enumSelect.id = selectId;
+  for (const enumValue of enumValues) {
+    const enumOption = document.createElement('option');
+    enumOption.value = enumValue;
+    enumOption.textContent = enumValue.replaceAll('_', ' ');
+    if (enumValue === selectedValue) {
+      enumOption.selected = true;
+    }
+    enumSelect.append(enumOption);
   }
-  levelSelect.append(levelOption);
-}
+  return enumSelect;
+};
 
-const scenarioSelect = document.createElement('select');
-scenarioSelect.id = 'tutor-scenario';
-for (const tutorScenario of Object.values(TutorScenario)) {
-  const scenarioOption = document.createElement('option');
-  scenarioOption.value = tutorScenario;
-  scenarioOption.textContent = tutorScenario;
-  if (tutorScenario === TutorScenario.FREE_TALK) {
-    scenarioOption.selected = true;
-  }
-  scenarioSelect.append(scenarioOption);
-}
+const levelSelect = buildEnumSelect('tutor-level', Object.values(TutorLevel), TutorLevel.BEGINNER);
+const scenarioSelect = buildEnumSelect(
+  'tutor-scenario',
+  Object.values(TutorScenario),
+  TutorScenario.FREE_TALK,
+);
+const correctionModeSelect = buildEnumSelect(
+  'tutor-correction-mode',
+  Object.values(TutorCorrectionMode),
+  TutorCorrectionMode.GENTLE,
+);
 
 const chatHistoryElement = document.createElement('div');
 chatHistoryElement.id = 'chat-history';
+
+const correctionPanelElement = document.createElement('div');
+correctionPanelElement.id = 'correction-panel';
+
+const sessionHistoryElement = document.createElement('div');
+sessionHistoryElement.id = 'session-history';
 
 const statusElement = document.createElement('p');
 statusElement.id = 'status-bar';
@@ -76,9 +99,89 @@ voiceLevelMeterElement.id = 'voice-level-meter';
 voiceLevelBarElement.append(voiceLevelMeterElement);
 
 const controlsRow = document.createElement('div');
-controlsRow.append(levelSelect, scenarioSelect, listenButton, muteButton, clearButton);
+controlsRow.append(
+  levelSelect,
+  scenarioSelect,
+  correctionModeSelect,
+  listenButton,
+  muteButton,
+  clearButton,
+);
 
-appRoot.append(controlsRow, voiceLevelBarElement, chatHistoryElement, statusElement);
+appRoot.append(
+  controlsRow,
+  voiceLevelBarElement,
+  chatHistoryElement,
+  correctionPanelElement,
+  statusElement,
+  sessionHistoryElement,
+);
+
+const correctionCategoryLabels: Record<CorrectionCategory, string> = {
+  [CorrectionCategory.GRAMMAR]: 'grammar',
+  [CorrectionCategory.VOCABULARY]: 'vocabulary',
+  [CorrectionCategory.COLLOCATION]: 'collocation',
+};
+
+const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
+  correctionPanelElement.replaceChildren();
+  if (corrections.length === 0) {
+    return;
+  }
+  const correctionPanelTitle = document.createElement('h3');
+  correctionPanelTitle.textContent = 'Corrections';
+  correctionPanelElement.append(correctionPanelTitle);
+  for (const correction of corrections) {
+    const correctionCard = document.createElement('div');
+    correctionCard.className = 'correction-card';
+    const correctionCategoryBadge = document.createElement('span');
+    correctionCategoryBadge.className = 'correction-category';
+    correctionCategoryBadge.textContent = correctionCategoryLabels[correction.correctionCategory];
+    const correctionFragmentLine = document.createElement('p');
+    correctionFragmentLine.textContent = `${correction.originalFragment} → ${correction.correctedText}`;
+    const correctionExplanationLine = document.createElement('p');
+    correctionExplanationLine.className = 'correction-explanation';
+    correctionExplanationLine.textContent = correction.explanationText;
+    correctionCard.append(
+      correctionCategoryBadge,
+      correctionFragmentLine,
+      correctionExplanationLine,
+    );
+    correctionPanelElement.append(correctionCard);
+  }
+};
+
+const renderSessionHistory = (): void => {
+  sessionHistoryElement.replaceChildren();
+  const storedSessionDtos = localSessionStorageService.loadSessionHistory();
+  if (storedSessionDtos.length === 0) {
+    return;
+  }
+  const sessionHistoryTitle = document.createElement('h3');
+  sessionHistoryTitle.textContent = 'Past sessions';
+  sessionHistoryElement.append(sessionHistoryTitle);
+  for (const storedSessionDto of storedSessionDtos) {
+    const sessionHistoryItem = document.createElement('div');
+    sessionHistoryItem.className = 'session-history-item';
+    const sessionHistoryDate = new Date(storedSessionDto.started_at_iso);
+    const sessionMessageCount = storedSessionDto.messages.filter(
+      (messageDto) => messageDto.role === DialogueRole.USER,
+    ).length;
+    sessionHistoryItem.textContent = `${sessionHistoryDate.toLocaleString()} — ${storedSessionDto.tutor_scenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${storedSessionDto.corrections.length} corrections`;
+    sessionHistoryElement.append(sessionHistoryItem);
+  }
+};
+
+const persistCurrentSession = (): void => {
+  const currentSession = sessionManagerService.currentSession;
+  if (currentSession.messages.length === 0) {
+    return;
+  }
+  localSessionStorageService.saveSessionIntoHistory(
+    dialogueSessionMapper.toStoredDto(currentSession),
+  );
+  renderSessionHistory();
+};
 
 const renderChatHistory = (messages: readonly { role: string; text: string }[]): void => {
   chatHistoryElement.replaceChildren();
@@ -108,10 +211,31 @@ const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
   voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
 };
 
-dialogueChatController.bindHistoryChanged(renderChatHistory);
+dialogueChatController.bindHistoryChanged((messages) => {
+  renderChatHistory(messages);
+  const currentSession = sessionManagerService.currentSession;
+  if (messages.length > currentSession.messages.length) {
+    for (const message of messages.slice(currentSession.messages.length)) {
+      sessionManagerService.appendMessage(message);
+    }
+  } else if (messages.length === currentSession.messages.length && messages.length > 0) {
+    sessionManagerService.updateLastMessageText(messages.at(-1)?.text ?? '');
+  } else {
+    sessionManagerService.startNewSession(
+      levelSelect.value as TutorLevel,
+      scenarioSelect.value as TutorScenario,
+    );
+    renderCorrectionPanel([]);
+  }
+});
 dialogueChatController.bindStatusChanged(setStatusText);
 dialogueChatController.bindTutorBusyChanged(setMuteButtonDisabled);
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
+dialogueChatController.bindCorrectionsAnalyzed((corrections) => {
+  sessionManagerService.appendCorrections(corrections);
+  renderCorrectionPanel(sessionManagerService.currentSession.corrections);
+  persistCurrentSession();
+});
 
 const handleListenButtonClick = async (): Promise<void> => {
   try {
@@ -139,7 +263,13 @@ muteButton.addEventListener('click', () => {
 });
 
 clearButton.addEventListener('click', () => {
+  persistCurrentSession();
   dialogueChatController.clearDialogueHistory();
+  sessionManagerService.startNewSession(
+    levelSelect.value as TutorLevel,
+    scenarioSelect.value as TutorScenario,
+  );
+  renderCorrectionPanel([]);
   setStatusText('Ready');
 });
 
@@ -151,10 +281,18 @@ scenarioSelect.addEventListener('change', () => {
   dialogueChatController.setTutorScenario(scenarioSelect.value as TutorScenario);
 });
 
+correctionModeSelect.addEventListener('change', () => {
+  dialogueChatController.setTutorCorrectionMode(correctionModeSelect.value as TutorCorrectionMode);
+});
+
+window.addEventListener('pagehide', () => {
+  persistCurrentSession();
+});
+
 const styleElement = document.createElement('style');
 styleElement.textContent = `
   body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f5f7fa; }
-  #tutor-level, #tutor-scenario { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+  #tutor-level, #tutor-scenario, #tutor-correction-mode { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
   #listen-button { background: #dc2626; }
@@ -166,6 +304,15 @@ styleElement.textContent = `
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
   .chat-bubble-tutor { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; }
+  #correction-panel { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+  #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
+  .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
+  .correction-category { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #a16207; }
+  .correction-explanation { color: #57534e; font-size: 14px; margin: 4px 0 0; }
+  .correction-card p { margin: 4px 0 0; }
+  #session-history { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
+  #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
+  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; }
   #status-bar { color: #475569; font-size: 14px; }
 `;
 document.head.append(styleElement);

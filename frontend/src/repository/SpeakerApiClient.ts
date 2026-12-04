@@ -4,6 +4,7 @@ import type {
   SpeechSynthesisRequestDto,
   TranscriptionResponseDto,
 } from '../dto/DialogueDtos';
+import type { CorrectionAnalysisRequestDto, CorrectionReportDto } from '../dto/CorrectionDtos';
 
 export class SpeakerApiClient {
   private readonly apiBaseUrl: string;
@@ -52,6 +53,20 @@ export class SpeakerApiClient {
       throw new Error(`Speech synthesis failed: ${response.status}`);
     }
     return await response.blob();
+  }
+
+  async analyzeStudentUtterance(
+    correctionAnalysisRequestDto: CorrectionAnalysisRequestDto,
+  ): Promise<CorrectionReportDto> {
+    const response = await fetch(`${this.apiBaseUrl}/api/corrections/analyze`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(correctionAnalysisRequestDto),
+    });
+    if (!response.ok) {
+      throw new Error(`Correction analysis failed: ${response.status}`);
+    }
+    return (await response.json()) as CorrectionReportDto;
   }
 
   async fetchHealthReport(): Promise<{
