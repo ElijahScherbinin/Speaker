@@ -1,0 +1,55 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.config.ApplicationConfig import ApplicationConfig
+from app.controller.HealthController import HealthController
+from app.repository.BaseHttpClient import BaseHttpClient
+from app.repository.ChatCompletionRepository import ChatCompletionRepository
+from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
+from app.service.HealthService import HealthService
+
+
+@asynccontextmanager
+async def application_lifespan(application: FastAPI) -> AsyncIterator[None]:
+    base_http_client: BaseHttpClient = application.state.base_http_client
+    yield
+    await base_http_client.release_client()
+
+
+def compose_application() -> FastAPI:
+    application_config = ApplicationConfig()
+    base_http_client = BaseHttpClient(application_config)
+    shared_http_client = base_http_client.acquire_client()
+    chat_completion_repository = ChatCompletionRepository(
+        base_url=application_config.lmstudio_base_url,
+        http_client=shared_http_client,
+    )
+    speech_transcription_repository = SpeechTranscriptionRepository(
+        base_url=application_config.speaches_base_url,
+        http_client=shared_http_client,
+    )
+    health_service = HealthService(
+        chat_completion_repository=chat_completion_repository,
+        speech_transcription_repository=speech_transcription_repository,
+    )
+    health_controller = HealthController(health_service)
+
+    application = FastAPI(
+        title="Speaker Backend",
+        version="0.1.0",
+        lifespan=application_lifespan,
+        telemetry={
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "operation_spans": False,
+        },
+    )
+    application.state.base_http_client = base_http_client
+    application.include_router(health_controller.router)
+    return application
+
+
+application = compose_application()
