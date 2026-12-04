@@ -4,18 +4,15 @@ import { TutorScenario } from './model/TutorScenario';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
-import { SpeechRecorderService } from './service/SpeechRecorderService';
 import { VoiceActivityDetectionService } from './service/VoiceActivityDetectionService';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
-const speechRecorderService = new SpeechRecorderService();
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
 const dialogueTurnStreamService = new DialogueTurnStreamService();
 const voiceActivityDetectionService = new VoiceActivityDetectionService();
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
-  speechRecorderService,
   audioQueuePlaybackService,
   dialogueTurnStreamService,
   voiceActivityDetectionService,
@@ -58,21 +55,17 @@ const statusElement = document.createElement('p');
 statusElement.id = 'status-bar';
 statusElement.textContent = 'Ready';
 
-const recordButton = document.createElement('button');
-recordButton.id = 'record-button';
-recordButton.textContent = 'Start talking';
+const listenButton = document.createElement('button');
+listenButton.id = 'listen-button';
+listenButton.textContent = 'Start listening';
+
+const muteButton = document.createElement('button');
+muteButton.id = 'mute-button';
+muteButton.textContent = 'Mute';
 
 const clearButton = document.createElement('button');
 clearButton.id = 'clear-button';
 clearButton.textContent = 'Clear chat';
-
-const stopButton = document.createElement('button');
-stopButton.id = 'stop-button';
-stopButton.textContent = 'Stop';
-
-const handsFreeToggle = document.createElement('button');
-handsFreeToggle.id = 'hands-free-toggle';
-handsFreeToggle.textContent = 'Hands-free: off';
 
 const voiceLevelBarElement = document.createElement('div');
 voiceLevelBarElement.id = 'voice-level-bar';
@@ -83,14 +76,7 @@ voiceLevelMeterElement.id = 'voice-level-meter';
 voiceLevelBarElement.append(voiceLevelMeterElement);
 
 const controlsRow = document.createElement('div');
-controlsRow.append(
-  levelSelect,
-  scenarioSelect,
-  recordButton,
-  stopButton,
-  handsFreeToggle,
-  clearButton,
-);
+controlsRow.append(levelSelect, scenarioSelect, listenButton, muteButton, clearButton);
 
 appRoot.append(controlsRow, voiceLevelBarElement, chatHistoryElement, statusElement);
 
@@ -109,16 +95,12 @@ const setStatusText = (statusText: string): void => {
   statusElement.textContent = statusText;
 };
 
-const setRecordButtonLabel = (isRecordingActive: boolean): void => {
-  recordButton.textContent = isRecordingActive ? 'Stop and send' : 'Start talking';
+const setListenButtonLabel = (isListeningActive: boolean): void => {
+  listenButton.textContent = isListeningActive ? 'Stop listening' : 'Start listening';
 };
 
-const setHandsFreeToggleLabel = (isHandsFreeActive: boolean): void => {
-  handsFreeToggle.textContent = isHandsFreeActive ? 'Hands-free: on' : 'Hands-free: off';
-};
-
-const setRecordButtonEnabled = (isRecordButtonEnabled: boolean): void => {
-  recordButton.disabled = !isRecordButtonEnabled;
+const setMuteButtonDisabled = (isMuteButtonDisabled: boolean): void => {
+  muteButton.disabled = isMuteButtonDisabled;
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
@@ -128,69 +110,38 @@ const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
 
 dialogueChatController.bindHistoryChanged(renderChatHistory);
 dialogueChatController.bindStatusChanged(setStatusText);
-dialogueChatController.bindTutorBusyChanged(setRecordButtonEnabled);
+dialogueChatController.bindTutorBusyChanged(setMuteButtonDisabled);
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
 
-let isWaitingResponse = false;
-
-const handleRecordButtonClick = async (): Promise<void> => {
-  if (isWaitingResponse) {
-    return;
-  }
+const handleListenButtonClick = async (): Promise<void> => {
   try {
-    if (speechRecorderService.isRecordingActive) {
-      isWaitingResponse = true;
-      setRecordButtonLabel(false);
-      await dialogueChatController.handleRecordingStopped();
+    if (dialogueChatController.isVoiceMonitoringActive) {
+      dialogueChatController.handleListeningStopped();
+      setListenButtonLabel(false);
+      setStatusText('Ready');
     } else {
-      await dialogueChatController.handleRecordingStarted();
-      setRecordButtonLabel(true);
+      await dialogueChatController.handleListeningStarted();
+      setListenButtonLabel(true);
+      setStatusText('Listening... just speak after the tutor finishes');
     }
   } catch (interactionError) {
     setStatusText(
       `Error: ${interactionError instanceof Error ? interactionError.message : interactionError}`,
     );
-  } finally {
-    isWaitingResponse = false;
   }
 };
 
-recordButton.addEventListener('click', () => void handleRecordButtonClick());
+listenButton.addEventListener('click', () => void handleListenButtonClick());
+
+muteButton.addEventListener('click', () => {
+  dialogueChatController.interruptTutorSpeech();
+  setStatusText('Muted tutor speech');
+});
 
 clearButton.addEventListener('click', () => {
   dialogueChatController.clearDialogueHistory();
   setStatusText('Ready');
 });
-
-stopButton.addEventListener('click', () => {
-  dialogueChatController.interruptTutorSpeech();
-  setStatusText('Ready');
-});
-
-handsFreeToggle.addEventListener('click', () => {
-  const isHandsFreeTurningOn = !dialogueChatController.isVoiceMonitoringActive;
-  if (isHandsFreeTurningOn) {
-    void handleHandsFreeTurnedOn();
-  } else {
-    dialogueChatController.handleHandsFreeTurnedOff();
-    setHandsFreeToggleLabel(false);
-    setRecordButtonEnabled(true);
-    setStatusText('Ready');
-  }
-});
-
-const handleHandsFreeTurnedOn = async (): Promise<void> => {
-  try {
-    await dialogueChatController.handleHandsFreeTurnedOn();
-    setHandsFreeToggleLabel(true);
-    setRecordButtonEnabled(false);
-    setStatusText('Hands-free listening... just speak after the tutor finishes');
-  } catch (monitoringError) {
-    setStatusText(
-      `Error: ${monitoringError instanceof Error ? monitoringError.message : monitoringError}`,
-    );
-  }
-};
 
 levelSelect.addEventListener('change', () => {
   dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
@@ -206,12 +157,11 @@ styleElement.textContent = `
   #tutor-level, #tutor-scenario { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
-  #record-button { background: #dc2626; }
-  #stop-button { background: #64748b; }
-  #hands-free-toggle { background: #16a34a; }
+  #listen-button { background: #dc2626; }
+  #mute-button { background: #64748b; }
+  #clear-button { background: #64748b; }
   #voice-level-bar { height: 8px; background: #e2e8f0; border-radius: 4px; margin: 12px 0; overflow: hidden; }
   #voice-level-meter { height: 100%; width: 0%; background: #16a34a; transition: width 80ms linear; }
-  #clear-button { background: #64748b; }
   #chat-history { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; min-height: 300px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }

@@ -7,12 +7,10 @@ import { TutorScenario } from '../model/TutorScenario';
 import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
-import { SpeechRecorderService } from '../service/SpeechRecorderService';
 import { VoiceActivityDetectionService } from '../service/VoiceActivityDetectionService';
 
 export class DialogueChatController {
   private readonly speakerApiClient: SpeakerApiClient;
-  private readonly speechRecorderService: SpeechRecorderService;
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
   private readonly dialogueTurnStreamService: DialogueTurnStreamService;
   private readonly voiceActivityDetectionService: VoiceActivityDetectionService;
@@ -29,19 +27,20 @@ export class DialogueChatController {
 
   constructor(
     speakerApiClient: SpeakerApiClient,
-    speechRecorderService: SpeechRecorderService,
     audioQueuePlaybackService: AudioQueuePlaybackService,
     dialogueTurnStreamService: DialogueTurnStreamService,
     voiceActivityDetectionService: VoiceActivityDetectionService,
     apiBaseUrl: string,
   ) {
     this.speakerApiClient = speakerApiClient;
-    this.speechRecorderService = speechRecorderService;
     this.audioQueuePlaybackService = audioQueuePlaybackService;
     this.dialogueTurnStreamService = dialogueTurnStreamService;
     this.voiceActivityDetectionService = voiceActivityDetectionService;
     this.messageMapper = new MessageMapper();
     this.apiBaseUrl = apiBaseUrl;
+    this.audioQueuePlaybackService.bindQueueDrained(() => {
+      this.notifyTutorBusyState();
+    });
   }
 
   bindHistoryChanged(onHistoryChanged: (messages: readonly Message[]) => void): void {
@@ -68,10 +67,7 @@ export class DialogueChatController {
     this.tutorScenario = tutorScenario;
   }
 
-  async handleHandsFreeTurnedOn(): Promise<void> {
-    this.audioQueuePlaybackService.bindQueueDrained(() => {
-      this.onTutorBusyChanged(false);
-    });
+  async handleListeningStarted(): Promise<void> {
     await this.voiceActivityDetectionService.startMonitoring({
       onUtteranceRecorded: (utteranceAudioBlob: Blob) => {
         void this.handleDetectedUtterance(utteranceAudioBlob);
@@ -82,7 +78,7 @@ export class DialogueChatController {
     });
   }
 
-  handleHandsFreeTurnedOff(): void {
+  handleListeningStopped(): void {
     void this.voiceActivityDetectionService.stopMonitoring();
   }
 
@@ -102,17 +98,6 @@ export class DialogueChatController {
     this.audioQueuePlaybackService.clearQueuedChunks();
   }
 
-  async handleRecordingStarted(): Promise<void> {
-    await this.speechRecorderService.startRecording();
-    this.onStatusChanged('Recording... press Stop when done');
-  }
-
-  async handleRecordingStopped(): Promise<void> {
-    this.onStatusChanged('Transcribing...');
-    const recordedAudioBlob = await this.speechRecorderService.stopRecording();
-    await this.submitUtteranceAudio(recordedAudioBlob);
-  }
-
   private async handleDetectedUtterance(utteranceAudioBlob: Blob): Promise<void> {
     if (this.isTutorTurnInFlight) {
       this.onStatusChanged('Skipped while tutor was speaking');
@@ -123,7 +108,7 @@ export class DialogueChatController {
 
   private async submitUtteranceAudio(utteranceAudioBlob: Blob): Promise<void> {
     this.isTutorTurnInFlight = true;
-    this.onTutorBusyChanged(true);
+    this.notifyTutorBusyState();
     try {
       this.onStatusChanged('Transcribing...');
       const transcriptionResponseDto: TranscriptionResponseDto =
@@ -131,8 +116,13 @@ export class DialogueChatController {
       this.appendUserMessageWithTranscription(transcriptionResponseDto.transcribed_text);
       await this.requestTutorTurn();
     } finally {
-      this.onTutorBusyChanged(this.audioQueuePlaybackService.isPlaybackActive);
+      this.notifyTutorBusyState();
     }
+  }
+
+  private notifyTutorBusyState(): void {
+    const isTutorBusy = this.isTutorTurnInFlight || this.audioQueuePlaybackService.isPlaybackActive;
+    this.onTutorBusyChanged(isTutorBusy);
   }
 
   private async requestTutorTurn(): Promise<void> {
