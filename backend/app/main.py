@@ -4,10 +4,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.config.ApplicationConfig import ApplicationConfig
+from app.controller.DialogueController import DialogueController
 from app.controller.HealthController import HealthController
 from app.repository.BaseHttpClient import BaseHttpClient
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
+from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
+from app.service.DialogueTurnService import DialogueTurnService
 from app.service.HealthService import HealthService
 
 
@@ -30,11 +33,25 @@ def compose_application() -> FastAPI:
         base_url=application_config.speaches_base_url,
         http_client=shared_http_client,
     )
+    speech_synthesis_repository = SpeechSynthesisRepository(
+        base_url=application_config.speaches_base_url,
+        http_client=shared_http_client,
+    )
     health_service = HealthService(
         chat_completion_repository=chat_completion_repository,
         speech_transcription_repository=speech_transcription_repository,
     )
+    dialogue_turn_service = DialogueTurnService(
+        chat_completion_repository=chat_completion_repository,
+        application_config=application_config,
+    )
     health_controller = HealthController(health_service)
+    dialogue_controller = DialogueController(
+        dialogue_turn_service=dialogue_turn_service,
+        speech_transcription_repository=speech_transcription_repository,
+        speech_synthesis_repository=speech_synthesis_repository,
+        application_config=application_config,
+    )
 
     application = FastAPI(
         title="Speaker Backend",
@@ -49,6 +66,7 @@ def compose_application() -> FastAPI:
     )
     application.state.base_http_client = base_http_client
     application.include_router(health_controller.router)
+    application.include_router(dialogue_controller.router)
     return application
 
 
