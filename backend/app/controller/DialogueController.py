@@ -10,9 +10,11 @@ from app.dto.DialogueTurnResponseDto import DialogueTurnResponseDto
 from app.dto.SpeechSynthesisRequestDto import SpeechSynthesisRequestDto
 from app.dto.TranscriptionResponseDto import TranscriptionResponseDto
 from app.model.ExternalServiceError import ExternalServiceError, ExternalServiceFailureKind
+from app.model.TranscriptionLanguage import TranscriptionLanguage
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
 from app.service.DialogueTurnService import DialogueTurnService
+from app.service.TranscriptionLanguageService import TranscriptionLanguageService
 from app.utils.RecordingValidationUtils import (
     has_wav_signature,
     is_acceptable_recording_content_type,
@@ -31,11 +33,13 @@ class DialogueController:
         speech_transcription_repository: SpeechTranscriptionRepository,
         speech_synthesis_repository: SpeechSynthesisRepository,
         application_config: ApplicationConfig,
+        transcription_language_service: TranscriptionLanguageService,
     ) -> None:
         self._dialogue_turn_service = dialogue_turn_service
         self._speech_transcription_repository = speech_transcription_repository
         self._speech_synthesis_repository = speech_synthesis_repository
         self._application_config = application_config
+        self._transcription_language_service = transcription_language_service
         self.router = APIRouter(prefix="/api/dialogue", tags=["dialogue"])
         self.router.add_api_route(
             path="/transcribe",
@@ -67,7 +71,9 @@ class DialogueController:
         )
 
     async def transcribe_recorded_audio(
-        self, recorded_audio: UploadFile
+        self,
+        recorded_audio: UploadFile,
+        transcription_language: TranscriptionLanguage = TranscriptionLanguage.AUTO,
     ) -> TranscriptionResponseDto:
         recorded_audio_bytes = await recorded_audio.read()
         self._validate_recorded_audio(
@@ -75,19 +81,27 @@ class DialogueController:
             recorded_audio_content_type=recorded_audio.content_type,
         )
         try:
-            transcribed_text = (
+            transcription_result = (
                 await self._speech_transcription_repository.transcribe_recorded_audio(
                     recorded_audio_bytes=recorded_audio_bytes,
                     recorded_audio_file_name=recorded_audio.filename or "recorded-audio.wav",
                     recorded_audio_content_type=recorded_audio.content_type or "audio/wav",
                     whisper_model=self._application_config.whisper_model,
+                    transcription_language=transcription_language,
                 )
             )
         except ExternalServiceError as external_service_error:
             raise self._build_transcription_http_error(
                 external_service_error
             ) from external_service_error
-        return TranscriptionResponseDto(transcribed_text=transcribed_text)
+        transcribed_text = self._transcription_language_service.resolve_transcription_result(
+            transcription_result=transcription_result,
+            requested_language=transcription_language,
+        )
+        return TranscriptionResponseDto(
+            transcribed_text=transcribed_text,
+            detected_language=transcription_result.detected_language,
+        )
 
     def _validate_recorded_audio(
         self, recorded_audio_bytes: bytes, recorded_audio_content_type: str | None

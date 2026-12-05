@@ -17,6 +17,7 @@ from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepo
 from app.service.CorrectionAnalysisService import CorrectionAnalysisService
 from app.service.DialogueTurnService import DialogueTurnService
 from app.service.HealthService import HealthService
+from app.service.TranscriptionLanguageService import TranscriptionLanguageService
 from app.service.TutorPromptService import TutorPromptService
 
 
@@ -66,6 +67,7 @@ def compose_application() -> FastAPI:
         speech_transcription_repository=speech_transcription_repository,
         speech_synthesis_repository=speech_synthesis_repository,
         application_config=application_config,
+        transcription_language_service=TranscriptionLanguageService(),
     )
 
     application = FastAPI(

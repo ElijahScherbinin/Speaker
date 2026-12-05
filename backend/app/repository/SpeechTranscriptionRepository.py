@@ -2,7 +2,12 @@ import httpx
 
 from app.model.ExternalServiceError import ExternalServiceError, ExternalServiceFailureKind
 from app.model.ServiceName import ServiceName
+from app.model.TranscriptionLanguage import TranscriptionLanguage
+from app.model.TranscriptionResult import TranscriptionResult
+from app.model.TranscriptionSegment import TranscriptionSegment
 from app.repository.ExternalServiceRepository import ExternalServiceRepository
+
+MAX_SEGMENT_DETAIL_LENGTH = 200
 
 
 class SpeechTranscriptionRepository(ExternalServiceRepository):
@@ -18,7 +23,16 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
         recorded_audio_file_name: str,
         recorded_audio_content_type: str,
         whisper_model: str,
-    ) -> str:
+        transcription_language: TranscriptionLanguage,
+    ) -> TranscriptionResult:
+        request_language_code = self._obtain_request_language_code(transcription_language)
+        transcription_form_data: dict[str, str] = {
+            "model": whisper_model,
+            "response_format": "verbose_json",
+            "condition_on_previous_text": "false",
+        }
+        if request_language_code is not None:
+            transcription_form_data["language"] = request_language_code
         try:
             response = await self._http_client.post(
                 f"{self._base_url}/audio/transcriptions",
@@ -29,19 +43,68 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
                         recorded_audio_content_type,
                     )
                 },
-                data={"model": whisper_model},
+                data=transcription_form_data,
             )
             response.raise_for_status()
-            transcribed_text = response.json().get("text")
+            response_payload = response.json()
         except httpx.TimeoutException as timeout_error:
             raise self._build_timeout_error() from timeout_error
         except httpx.TransportError as transport_error:
             raise self._build_unavailable_error(transport_error) from transport_error
         except httpx.HTTPStatusError as status_error:
             raise self._build_status_error(status_error) from status_error
-        if not isinstance(transcribed_text, str):
+        return self._parse_transcription_result(response_payload)
+
+    def _obtain_request_language_code(
+        self, transcription_language: TranscriptionLanguage
+    ) -> str | None:
+        if transcription_language == TranscriptionLanguage.AUTO:
+            return None
+        return transcription_language.value
+
+    def _parse_transcription_result(self, response_payload: object) -> TranscriptionResult:
+        if not isinstance(response_payload, dict):
             raise self._build_bad_response_error()
-        return transcribed_text
+        parsed_segments = self._parse_segments(response_payload.get("segments", []))
+        raw_detected_language = response_payload.get("language")
+        detected_language = (
+            raw_detected_language if isinstance(raw_detected_language, str) else None
+        )
+        top_level_text = response_payload.get("text")
+        if not isinstance(top_level_text, str):
+            top_level_text = " ".join(segment.text for segment in parsed_segments).strip()
+        return TranscriptionResult(
+            text=top_level_text,
+            detected_language=detected_language,
+            segments=parsed_segments,
+        )
+
+    def _parse_segments(self, raw_segment_list: object) -> list[TranscriptionSegment]:
+        if not isinstance(raw_segment_list, list):
+            return []
+        parsed_segments: list[TranscriptionSegment] = []
+        for raw_segment in raw_segment_list:
+            if not isinstance(raw_segment, dict):
+                continue
+            segment_text = raw_segment.get("text")
+            if not isinstance(segment_text, str):
+                continue
+            parsed_segments.append(
+                TranscriptionSegment(
+                    text=segment_text,
+                    no_speech_prob=self._obtain_segment_float(raw_segment, "no_speech_prob", 0.0),
+                    avg_logprob=self._obtain_segment_float(raw_segment, "avg_logprob", 0.0),
+                )
+            )
+        return parsed_segments
+
+    def _obtain_segment_float(
+        self, raw_segment: dict[str, object], field_name: str, default_value: float
+    ) -> float:
+        field_value = raw_segment.get(field_name)
+        if isinstance(field_value, (int, float)):
+            return float(field_value)
+        return default_value
 
     def _build_timeout_error(self) -> ExternalServiceError:
         return ExternalServiceError(
@@ -54,7 +117,7 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
         return ExternalServiceError(
             service_name=ServiceName.SPEACHES.value,
             failure_kind=ExternalServiceFailureKind.UPSTREAM_UNAVAILABLE,
-            detail=str(transport_error)[:200],
+            detail=str(transport_error)[:MAX_SEGMENT_DETAIL_LENGTH],
         )
 
     def _build_status_error(self, status_error: httpx.HTTPStatusError) -> ExternalServiceError:
@@ -68,7 +131,7 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
         return ExternalServiceError(
             service_name=ServiceName.SPEACHES.value,
             failure_kind=failure_kind,
-            detail=status_error.response.text[:200],
+            detail=status_error.response.text[:MAX_SEGMENT_DETAIL_LENGTH],
         )
 
     def _build_bad_response_error(self) -> ExternalServiceError:

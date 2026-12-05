@@ -12,6 +12,7 @@ from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
 from app.service.DialogueTurnService import DialogueTurnService
+from app.service.TranscriptionLanguageService import TranscriptionLanguageService
 from app.service.TutorPromptService import TutorPromptService
 
 TEST_TRANSCRIPTIONS_URL = "http://speaches.test/v1/audio/transcriptions"
@@ -46,6 +47,7 @@ def build_dialogue_controller() -> DialogueController:
             base_url="http://speaches.test/v1", http_client=httpx.AsyncClient()
         ),
         application_config=application_config,
+        transcription_language_service=TranscriptionLanguageService(),
     )
 
 
@@ -88,12 +90,26 @@ class TestTranscribeRecordedAudioValidation:
     @respx.mock
     async def test_valid_wav_returns_transcribed_text(self) -> None:
         respx.post(TEST_TRANSCRIPTIONS_URL).mock(
-            return_value=httpx.Response(200, json={"text": "Hello tutor"})
+            return_value=httpx.Response(
+                200,
+                json={
+                    "text": "Hello tutor",
+                    "language": "en",
+                    "segments": [
+                        {
+                            "text": " Hello tutor",
+                            "no_speech_prob": 0.01,
+                            "avg_logprob": -0.2,
+                        }
+                    ],
+                },
+            )
         )
         dialogue_controller = build_dialogue_controller()
         upload_file = build_upload_file(TEST_WAV_BYTES, "audio/wav")
         response_dto = await dialogue_controller.transcribe_recorded_audio(upload_file)
         assert response_dto.transcribed_text == "Hello tutor"
+        assert response_dto.detected_language == "en"
 
 
 class TestTranscribeUpstreamFailures:
