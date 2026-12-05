@@ -1,12 +1,20 @@
 import { computeAudioFrameRms, smoothVoiceLevel } from '../utils/SilenceDetectorUtils';
+import {
+  concatenateAudioFrames,
+  encodePcm16ToWav,
+  resampleAudioSamples,
+  UTTERANCE_SAMPLE_RATE,
+} from '../utils/WavAudioUtils';
 
 const DEFAULT_SILENCE_DURATION_MS = 1200;
 const DEFAULT_VOICE_LEVEL_THRESHOLD = 0.02;
-const RECORDING_MIME_TYPE = 'audio/webm';
+const DEFAULT_MAX_UTTERANCE_DURATION_MS = 30000;
+const WAV_MIME_TYPE = 'audio/wav';
 
 export interface VoiceActivityDetectionHandlers {
   onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
+  onUtteranceLimitReached: () => void;
 }
 
 export class VoiceActivityDetectionService {
@@ -15,8 +23,7 @@ export class VoiceActivityDetectionService {
   private audioWorkletModuleUrl: string | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private monitoringNode: AudioWorkletNode | null = null;
-  private mediaRecorder: MediaRecorder | null = null;
-  private recordedAudioChunks: Blob[] = [];
+  private utteranceRecordedAudioFrames: Float32Array[] = [];
   private smoothedVoiceLevel = 0;
   private isVoiceDetected = false;
   private lastVoiceTimestamp = 0;
@@ -25,14 +32,17 @@ export class VoiceActivityDetectionService {
   private isFinalizationInFlight = false;
   private readonly silenceDurationMs: number;
   private readonly voiceLevelThreshold: number;
+  private readonly maxUtteranceDurationMs: number;
   private detectionHandlers: VoiceActivityDetectionHandlers | null = null;
 
   constructor(
     silenceDurationMs: number = DEFAULT_SILENCE_DURATION_MS,
     voiceLevelThreshold: number = DEFAULT_VOICE_LEVEL_THRESHOLD,
+    maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS,
   ) {
     this.silenceDurationMs = silenceDurationMs;
     this.voiceLevelThreshold = voiceLevelThreshold;
+    this.maxUtteranceDurationMs = maxUtteranceDurationMs;
   }
 
   get isMonitoringActive(): boolean {
@@ -50,7 +60,7 @@ export class VoiceActivityDetectionService {
     this.isUtteranceDetectionPaused = false;
     this.isVoiceDetected = false;
     this.smoothedVoiceLevel = 0;
-    this.discardRecordedAudioChunks();
+    this.discardRecordedUtteranceFrames();
   }
 
   resetUtteranceState(): void {
@@ -58,7 +68,7 @@ export class VoiceActivityDetectionService {
     this.smoothedVoiceLevel = 0;
     this.lastVoiceTimestamp = 0;
     this.isUtteranceDetectionPaused = false;
-    this.discardRecordedAudioChunks();
+    this.discardRecordedUtteranceFrames();
   }
 
   async startMonitoring(detectionHandlers: VoiceActivityDetectionHandlers): Promise<void> {
@@ -71,7 +81,6 @@ export class VoiceActivityDetectionService {
     await this.audioContext.resume();
     this.audioWorkletModuleUrl = this.buildWorkletModuleUrl();
     await this.audioContext.audioWorklet.addModule(this.audioWorkletModuleUrl);
-    this.mediaRecorder = this.createActiveRecorder();
     this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
     this.monitoringNode = new AudioWorkletNode(this.audioContext, 'voice-level-reporter');
     this.monitoringNode.port.onmessage = (workletMessageEvent: MessageEvent) => {
@@ -113,9 +122,14 @@ export class VoiceActivityDetectionService {
     if (this.smoothedVoiceLevel >= this.voiceLevelThreshold) {
       this.isVoiceDetected = true;
       this.lastVoiceTimestamp = currentTimestamp;
-      return;
     }
     if (!this.isVoiceDetected) {
+      return;
+    }
+    this.utteranceRecordedAudioFrames.push(frameSamples);
+    if (this.hasReachedUtteranceSampleLimit()) {
+      this.detectionHandlers.onUtteranceLimitReached();
+      void this.finalizeCurrentUtterance();
       return;
     }
     if (currentTimestamp - this.lastVoiceTimestamp >= this.silenceDurationMs) {
@@ -131,17 +145,20 @@ export class VoiceActivityDetectionService {
     try {
       this.isVoiceDetected = false;
       this.smoothedVoiceLevel = 0;
-      const activeRecorder = this.mediaRecorder;
-      if (activeRecorder === null || activeRecorder.state === 'inactive') {
+      const recordedAudioFrames = this.utteranceRecordedAudioFrames;
+      this.utteranceRecordedAudioFrames = [];
+      if (recordedAudioFrames.length === 0 || this.audioContext === null) {
         return;
       }
-      const utteranceAudioBlob = await new Promise<Blob>((resolve) => {
-        activeRecorder.onstop = () => {
-          resolve(new Blob(this.recordedAudioChunks, { type: RECORDING_MIME_TYPE }));
-        };
-        activeRecorder.stop();
-      });
-      this.mediaRecorder = this.createActiveRecorder();
+      const sourceSampleRate = this.audioContext.sampleRate;
+      const concatenatedSamples = concatenateAudioFrames(recordedAudioFrames);
+      const utteranceSamples = resampleAudioSamples(
+        concatenatedSamples,
+        sourceSampleRate,
+        UTTERANCE_SAMPLE_RATE,
+      );
+      const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
+      const utteranceAudioBlob = new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
       if (
         utteranceAudioBlob.size > 0 &&
         this.detectionHandlers !== null &&
@@ -154,16 +171,17 @@ export class VoiceActivityDetectionService {
     }
   }
 
-  private createActiveRecorder(): MediaRecorder {
-    this.recordedAudioChunks = [];
-    const utteranceRecorder = new MediaRecorder(this.mediaStream as MediaStream);
-    utteranceRecorder.ondataavailable = (dataAvailableEvent: BlobEvent) => {
-      if (dataAvailableEvent.data.size > 0) {
-        this.recordedAudioChunks.push(dataAvailableEvent.data);
-      }
-    };
-    utteranceRecorder.start();
-    return utteranceRecorder;
+  private hasReachedUtteranceSampleLimit(): boolean {
+    if (this.audioContext === null) {
+      return false;
+    }
+    const maxUtteranceSampleCount =
+      (this.maxUtteranceDurationMs / 1000) * this.audioContext.sampleRate;
+    let recordedSampleCount = 0;
+    for (const recordedAudioFrame of this.utteranceRecordedAudioFrames) {
+      recordedSampleCount += recordedAudioFrame.length;
+    }
+    return recordedSampleCount >= maxUtteranceSampleCount;
   }
 
   private buildWorkletModuleUrl(): string {
@@ -187,7 +205,7 @@ export class VoiceActivityDetectionService {
     this.mediaStream = null;
   }
 
-  private discardRecordedAudioChunks(): void {
-    this.recordedAudioChunks = [];
+  private discardRecordedUtteranceFrames(): void {
+    this.utteranceRecordedAudioFrames = [];
   }
 }

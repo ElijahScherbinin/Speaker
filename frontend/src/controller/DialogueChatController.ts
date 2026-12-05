@@ -92,6 +92,9 @@ export class DialogueChatController {
       onVoiceLevelChanged: (voiceLevel: number) => {
         this.onVoiceLevelChanged(voiceLevel);
       },
+      onUtteranceLimitReached: () => {
+        this.onStatusChanged('Utterance limit reached (30s)');
+      },
     });
   }
 
@@ -136,7 +139,7 @@ export class DialogueChatController {
     try {
       this.onStatusChanged('Transcribing...');
       const transcriptionResponseDto: TranscriptionResponseDto =
-        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.webm');
+        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.wav');
       this.appendUserMessageWithTranscription(transcriptionResponseDto.transcribed_text);
       await this.requestTutorTurn();
       await this.requestCorrectionAnalysis(transcriptionResponseDto.transcribed_text);
