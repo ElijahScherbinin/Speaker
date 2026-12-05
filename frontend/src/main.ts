@@ -104,7 +104,7 @@ muteButton.textContent = 'Mute';
 
 const clearButton = document.createElement('button');
 clearButton.id = 'end-session-button';
-clearButton.textContent = 'End session';
+clearButton.textContent = 'New session';
 
 const messageInput = document.createElement('textarea');
 messageInput.id = 'message-input';
@@ -192,19 +192,49 @@ const renderSessionHistory = (): void => {
   sessionHistoryTitle.textContent = 'Past sessions';
   sessionHistoryElement.append(sessionHistoryTitle);
   for (const storedSessionDto of storedSessionDtos) {
-    const sessionHistoryItem = document.createElement('button');
-    sessionHistoryItem.type = 'button';
+    const sessionHistoryItem = document.createElement('div');
     sessionHistoryItem.className = 'session-history-item';
+    const sessionOpenButton = document.createElement('button');
+    sessionOpenButton.type = 'button';
+    sessionOpenButton.className = 'session-open-button';
     const sessionHistoryDate = new Date(storedSessionDto.started_at_iso);
     const sessionMessageCount = storedSessionDto.messages.filter(
       (messageDto) => messageDto.role === DialogueRole.USER,
     ).length;
-    sessionHistoryItem.textContent = `${sessionHistoryDate.toLocaleString()} — ${storedSessionDto.tutor_scenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${storedSessionDto.corrections.length} corrections`;
-    sessionHistoryItem.addEventListener('click', () => {
+    sessionOpenButton.textContent = `${sessionHistoryDate.toLocaleString()} — ${storedSessionDto.tutor_scenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${storedSessionDto.corrections.length} corrections`;
+    sessionOpenButton.addEventListener('click', () => {
       void handleSessionHistoryItemClicked(storedSessionDto.session_id);
     });
+    const sessionDeleteButton = document.createElement('button');
+    sessionDeleteButton.type = 'button';
+    sessionDeleteButton.className = 'session-delete-button';
+    sessionDeleteButton.textContent = 'X';
+    sessionDeleteButton.setAttribute('aria-label', 'Delete session');
+    sessionDeleteButton.addEventListener('click', (clickEvent: MouseEvent) => {
+      clickEvent.stopPropagation();
+      handleSessionHistoryItemDeleted(storedSessionDto.session_id);
+    });
+    sessionHistoryItem.append(sessionOpenButton, sessionDeleteButton);
     sessionHistoryElement.append(sessionHistoryItem);
   }
+};
+
+const handleSessionHistoryItemDeleted = (deletedSessionId: string): void => {
+  const isActiveSessionDeleted =
+    sessionManagerService.currentSession.sessionId === deletedSessionId &&
+    sessionManagerService.currentSession.messages.length > 0;
+  localSessionStorageService.removeSessionFromHistory(deletedSessionId);
+  if (isActiveSessionDeleted) {
+    dialogueChatController.clearDialogueHistory();
+    sessionManagerService.startNewSession(
+      levelSelect.value as TutorLevel,
+      scenarioSelect.value as TutorScenario,
+    );
+    renderChatHistory([]);
+    renderCorrectionPanel([]);
+    setStatusText('Session deleted');
+  }
+  renderSessionHistory();
 };
 
 const handleSessionHistoryItemClicked = async (clickedSessionId: string): Promise<void> => {
@@ -350,7 +380,7 @@ clearButton.addEventListener('click', () => {
   );
   renderCorrectionPanel([]);
   renderSessionHistory();
-  setStatusText('Session ended. Start recording to begin a new one');
+  setStatusText('Session saved. New session started');
 });
 
 levelSelect.addEventListener('change', () => {
@@ -435,7 +465,10 @@ styleElement.textContent = `
   .correction-card p { margin: 4px 0 0; }
   #session-history { display: flex; flex-direction: column; gap: 6px; }
   #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
-  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; text-align: left; cursor: pointer; }
-  .session-history-item:hover { border-color: #93c5fd; background: #eff6ff; }
+  .session-history-item { display: flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px 4px 4px; }
+  .session-open-button { flex: 1; background: transparent; border: none; padding: 8px 10px; font-size: 13px; color: #475569; text-align: left; cursor: pointer; line-height: 1.4; }
+  .session-open-button:hover { color: #1d4ed8; }
+  .session-delete-button { background: transparent; border: none; color: #94a3b8; font-size: 14px; font-weight: 600; padding: 4px 8px; cursor: pointer; }
+  .session-delete-button:hover { color: #dc2626; }
 `;
 document.head.append(styleElement);

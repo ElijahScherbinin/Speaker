@@ -85,4 +85,19 @@ describe('LocalSessionStorageService', () => {
     localSessionStorageService.clearSessionHistory();
     expect(localSessionStorageService.loadSessionHistory()).toEqual([]);
   });
+
+  it('removes a single session from the history', () => {
+    localSessionStorageService.saveSessionIntoHistory(buildStoredSessionDto('session-1'));
+    localSessionStorageService.saveSessionIntoHistory(buildStoredSessionDto('session-2'));
+    localSessionStorageService.removeSessionFromHistory('session-1');
+    const loadedHistory = localSessionStorageService.loadSessionHistory();
+    expect(loadedHistory).toHaveLength(1);
+    expect(loadedHistory[0]?.session_id).toBe('session-2');
+  });
+
+  it('keeps the history intact when removing an unknown session id', () => {
+    localSessionStorageService.saveSessionIntoHistory(buildStoredSessionDto('session-1'));
+    localSessionStorageService.removeSessionFromHistory('unknown-session');
+    expect(localSessionStorageService.loadSessionHistory()).toHaveLength(1);
+  });
 });

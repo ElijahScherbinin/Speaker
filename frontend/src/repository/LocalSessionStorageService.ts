@@ -27,6 +27,13 @@ export class LocalSessionStorageService {
     this.localStorage.setItem(this.sessionStorageListKey, JSON.stringify(trimmedSessionHistory));
   }
 
+  removeSessionFromHistory(removedSessionId: string): void {
+    const sessionHistory = this.loadSessionHistory().filter(
+      (storedSession) => storedSession.session_id !== removedSessionId,
+    );
+    this.localStorage.setItem(this.sessionStorageListKey, JSON.stringify(sessionHistory));
+  }
+
   clearSessionHistory(): void {
     this.localStorage.removeItem(this.sessionStorageListKey);
   }
