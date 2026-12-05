@@ -90,6 +90,13 @@ recordButton.className = 'icon-button';
 recordButton.setAttribute('aria-label', 'Record speech');
 recordButton.textContent = '🎤';
 
+const cancelRecordButton = document.createElement('button');
+cancelRecordButton.id = 'cancel-record-button';
+cancelRecordButton.setAttribute('aria-label', 'Cancel recording');
+cancelRecordButton.title = 'Cancel recording';
+cancelRecordButton.textContent = '✕';
+cancelRecordButton.hidden = true;
+
 const sendButton = document.createElement('button');
 sendButton.id = 'send-button';
 sendButton.setAttribute('aria-label', 'Send message');
@@ -122,7 +129,7 @@ settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, muteButton
 
 const composerActionsRow = document.createElement('div');
 composerActionsRow.id = 'composer-actions-row';
-composerActionsRow.append(recordButton, sendButton);
+composerActionsRow.append(cancelRecordButton, recordButton, sendButton);
 
 const composerBottomRow = document.createElement('div');
 composerBottomRow.id = 'composer-bottom-row';
@@ -333,6 +340,7 @@ const setStatusText = (statusText: string): void => {
 const setRecordButtonLabel = (isRecordingActive: boolean): void => {
   recordButton.textContent = '🎤';
   recordButton.className = isRecordingActive ? 'recording-active' : '';
+  cancelRecordButton.hidden = !isRecordingActive;
 };
 
 const setMuteButtonDisabled = (isTutorBusy: boolean): void => {
@@ -379,6 +387,10 @@ const handleRecordButtonClick = (): void => {
 };
 
 recordButton.addEventListener('click', () => void handleRecordButtonClick());
+
+cancelRecordButton.addEventListener('click', () => {
+  dialogueChatController.handleCancelRecordingClicked();
+});
 
 sendButton.addEventListener('click', () => {
   void dialogueChatController.handleSubmitButtonClicked(messageInput.value);
@@ -497,6 +509,8 @@ styleElement.textContent = `
   #record-button { width: 40px; height: 40px; border-radius: 50%; font-size: 18px; padding: 0; background: #f1f5f9; }
   #record-button:hover { background: #e2e8f0; }
   #record-button.recording-active { background: #dc2626; animation: record-pulse 1.2s ease-in-out infinite; }
+  #cancel-record-button { width: 32px; height: 32px; border-radius: 50%; font-size: 14px; padding: 0; background: #f1f5f9; color: #64748b; }
+  #cancel-record-button:hover { background: #fee2e2; color: #dc2626; }
   @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
   #send-button { width: 40px; height: 40px; border-radius: 50%; background: #2563eb; font-size: 18px; font-weight: 700; padding: 0; min-width: 40px; }
   #send-button:hover { background: #1d4ed8; }

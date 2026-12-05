@@ -83,6 +83,14 @@ export class SpeechCaptureService {
     await this.finalizeCurrentUtterance();
   }
 
+  cancelUtteranceRecording(): void {
+    if (!this.isRecordingActive) {
+      return;
+    }
+    this.isRecordingActive = false;
+    this.discardRecordedUtteranceFrames();
+  }
+
   async stopRecordingSession(): Promise<void> {
     if (!this.isRecordingSessionStarted) {
       return;

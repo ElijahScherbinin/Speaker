@@ -130,6 +130,12 @@ export class DialogueChatController {
     }
   }
 
+  handleCancelRecordingClicked(): void {
+    this.speechCaptureService.cancelUtteranceRecording();
+    this.onRecordingStateChanged(false);
+    this.onStatusChanged('Recording cancelled');
+  }
+
   async handleSubmitButtonClicked(submittedText: string): Promise<void> {
     const trimmedText = submittedText.trim();
     if (trimmedText.length === 0) {
