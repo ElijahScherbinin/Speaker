@@ -93,7 +93,7 @@ recordButton.textContent = '🎤';
 const sendButton = document.createElement('button');
 sendButton.id = 'send-button';
 sendButton.setAttribute('aria-label', 'Send message');
-sendButton.textContent = 'Send';
+sendButton.textContent = '↑';
 
 const muteButton = document.createElement('button');
 muteButton.id = 'mute-button';
@@ -124,9 +124,13 @@ const composerActionsRow = document.createElement('div');
 composerActionsRow.id = 'composer-actions-row';
 composerActionsRow.append(recordButton, sendButton);
 
+const composerBottomRow = document.createElement('div');
+composerBottomRow.id = 'composer-bottom-row';
+composerBottomRow.append(settingsRow, composerActionsRow);
+
 const composerElement = document.createElement('section');
 composerElement.id = 'composer';
-composerElement.append(messageInput, settingsRow, composerActionsRow);
+composerElement.append(messageInput, composerBottomRow);
 
 const sessionControlsElement = document.createElement('section');
 sessionControlsElement.id = 'session-controls';
@@ -416,11 +420,11 @@ renderSessionHistory();
 const styleElement = document.createElement('style');
 styleElement.textContent = `
   body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fa; }
-  #app { display: flex; gap: 16px; max-width: 980px; margin: 0 auto; padding: 16px; height: 100vh; box-sizing: border-box; }
+  #app { display: flex; gap: 16px; max-width: 1280px; margin: 0 auto; padding: 16px; height: 100vh; box-sizing: border-box; }
   #chat-column { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  #side-panel { width: 280px; overflow-y: auto; flex-shrink: 0; }
+  #side-panel { width: 300px; overflow-y: auto; flex-shrink: 0; }
   #settings-row { display: flex; gap: 8px; flex-wrap: wrap; }
-  #settings-row select { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+  #settings-row select { padding: 8px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 13px; color: #334155; }
   #chat-history { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
@@ -434,17 +438,22 @@ styleElement.textContent = `
   #status-indicator.warning { background: #f59e0b; }
   #status-indicator.error { background: #dc2626; }
   @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-  #composer { display: flex; flex-direction: column; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
-  #composer-actions-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-  #message-input { width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: vertical; line-height: 1.4; }
+  #composer { display: flex; flex-direction: column; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 12px 14px; }
+  #composer-bottom-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  #composer-actions-row { display: flex; gap: 8px; align-items: center; }
+  #message-input { width: 100%; box-sizing: border-box; padding: 8px 6px; border-radius: 8px; border: none; background: transparent; font-family: inherit; font-size: 15px; resize: vertical; line-height: 1.4; min-height: 44px; color: #0f172a; }
+  #message-input:focus { outline: none; }
+  #message-input::placeholder { color: #94a3b8; }
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
-  .icon-button { font-size: 20px; line-height: 1; padding: 10px 14px; }
-  #record-button { background: #dc2626; }
-  #record-button.recording-active { background: #7f1d1d; animation: record-pulse 1.2s ease-in-out infinite; }
+  #record-button { width: 40px; height: 40px; border-radius: 50%; font-size: 18px; padding: 0; background: #f1f5f9; }
+  #record-button:hover { background: #e2e8f0; }
+  #record-button.recording-active { background: #dc2626; animation: record-pulse 1.2s ease-in-out infinite; }
   @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
-  #send-button { background: #16a34a; min-width: 110px; }
-  #mute-button { background: #64748b; }
+  #send-button { width: 40px; height: 40px; border-radius: 50%; background: #2563eb; font-size: 18px; font-weight: 700; padding: 0; min-width: 40px; }
+  #send-button:hover { background: #1d4ed8; }
+  #send-button:disabled { background: #94a3b8; }
+  #mute-button { padding: 8px 14px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; font-size: 13px; }
   #new-session-button { background: #64748b; width: 100%; }
   #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
   #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
