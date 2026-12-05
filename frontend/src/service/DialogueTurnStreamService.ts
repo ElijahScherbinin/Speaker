@@ -1,4 +1,6 @@
 import { extractSentence, flushRemainingText } from '../utils/SentenceSplitUtils';
+import { buildApiErrorMessage } from '../utils/ApiErrorUtils';
+import { describeConnectionFailure, isRequestAbortError } from '../utils/RequestTimeoutUtils';
 
 export interface DialogueTurnStreamHandlers {
   onToken: (tokenText: string) => void;
@@ -33,16 +35,19 @@ export class DialogueTurnStreamService {
         signal: this.streamAbortController.signal,
       });
       if (!response.ok || response.body === null) {
-        throw new Error(`Dialogue turn stream failed: ${response.status}`);
+        const responseBodyText = response.body === null ? '' : await response.text();
+        throw new Error(
+          buildApiErrorMessage('Dialogue turn stream failed', response.status, responseBodyText),
+        );
       }
       await this.consumeStreamEvents(response.body, streamHandlers);
       this.finishStream(streamHandlers);
     } catch (streamError: unknown) {
-      if (streamError instanceof DOMException && streamError.name === 'AbortError') {
+      if (isRequestAbortError(streamError)) {
         this.finishStream(streamHandlers);
         return;
       }
-      streamHandlers.onError(streamError);
+      streamHandlers.onError(describeConnectionFailure(streamError));
     } finally {
       this.isStreamActive = false;
       this.streamAbortController = null;
