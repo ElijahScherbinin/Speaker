@@ -30,6 +30,7 @@ export class DialogueChatController {
   private tutorCorrectionMode: TutorCorrectionMode = TutorCorrectionMode.GENTLE;
   private apiBaseUrl: string;
   private isTutorReplyPending = false;
+  private pendingSentenceSynthesisCount = 0;
   private readonly captureHandlers: SpeechCaptureHandlers;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
@@ -65,6 +66,9 @@ export class DialogueChatController {
       },
     };
     this.audioQueuePlaybackService.bindQueueDrained(() => {
+      this.notifyTutorBusyState();
+    });
+    this.audioQueuePlaybackService.bindPlaybackStarted(() => {
       this.notifyTutorBusyState();
     });
   }
@@ -229,10 +233,17 @@ export class DialogueChatController {
     try {
       this.appendUserMessageWithText(userText);
       await this.requestTutorTurn();
+      await this.waitForPendingSentenceSynthesis();
       await this.requestCorrectionAnalysis(userText);
     } finally {
       this.isTutorReplyPending = false;
       this.notifyTutorBusyState();
+    }
+  }
+
+  private async waitForPendingSentenceSynthesis(): Promise<void> {
+    while (this.pendingSentenceSynthesisCount > 0) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
     }
   }
 
@@ -284,11 +295,20 @@ export class DialogueChatController {
     if (this.audioQueuePlaybackService.isMuted) {
       return;
     }
-    const synthesizedSpeechBlob = await this.speakerApiClient.synthesizeTutorSpeech({
-      text: sentenceText,
-    });
-    const synthesizedSpeechUrl = URL.createObjectURL(synthesizedSpeechBlob);
-    this.audioQueuePlaybackService.enqueueSpeechChunk(synthesizedSpeechUrl);
+    this.pendingSentenceSynthesisCount += 1;
+    try {
+      const synthesizedSpeechBlob = await this.speakerApiClient.synthesizeTutorSpeech({
+        text: sentenceText,
+      });
+      const synthesizedSpeechUrl = URL.createObjectURL(synthesizedSpeechBlob);
+      this.audioQueuePlaybackService.enqueueSpeechChunk(synthesizedSpeechUrl);
+    } catch (synthesisError: unknown) {
+      this.onStatusChanged(
+        `Error: ${synthesisError instanceof Error ? synthesisError.message : synthesisError}`,
+      );
+    } finally {
+      this.pendingSentenceSynthesisCount -= 1;
+    }
   }
 
   private appendUserMessageWithText(userText: string): void {

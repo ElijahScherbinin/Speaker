@@ -5,6 +5,7 @@ export class AudioQueuePlaybackService {
   private isMutedState = false;
   private resolveCurrentChunkPlayback: (() => void) | null = null;
   private onQueueDrained: () => void = () => {};
+  private onPlaybackStarted: () => void = () => {};
 
   constructor() {
     this.audioElement = new Audio();
@@ -22,6 +23,10 @@ export class AudioQueuePlaybackService {
     this.onQueueDrained = onQueueDrained;
   }
 
+  bindPlaybackStarted(onPlaybackStarted: () => void): void {
+    this.onPlaybackStarted = onPlaybackStarted;
+  }
+
   setMuted(newIsMuted: boolean): void {
     this.isMutedState = newIsMuted;
     if (this.isMutedState) {
@@ -35,6 +40,7 @@ export class AudioQueuePlaybackService {
     }
     this.ttsQueuePendingItems.push(speechChunkUrl);
     if (!this.isPlaybackBusy) {
+      this.onPlaybackStarted();
       void this.playQueuedChunks();
     }
   }
