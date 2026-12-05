@@ -293,12 +293,14 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
       message.role === 'tutor' ? 'chat-bubble chat-bubble-tutor' : 'chat-bubble chat-bubble-user';
     messageBubble.textContent = message.text;
     messageRow.append(messageBubble);
-    if (messageIndex < lastMessageIndex) {
+    const isRewindable =
+      message.role === 'user' && messageIndex < lastMessageIndex && message.text.trim().length > 0;
+    if (isRewindable) {
       const rewindButton = document.createElement('button');
       rewindButton.type = 'button';
       rewindButton.className = 'rewind-button';
       rewindButton.textContent = '⟲';
-      rewindButton.title = 'Reset the conversation to this message';
+      rewindButton.title = 'Edit this message: rewind here and put the text back into the input';
       rewindButton.addEventListener('click', () => {
         handleRewindClicked(messageIndex);
       });
@@ -310,12 +312,15 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
 };
 
 const handleRewindClicked = (rewindMessageIndex: number): void => {
-  dialogueChatController.rewindDialogueToMessageIndex(rewindMessageIndex);
-  sessionManagerService.truncateSessionToMessageCount(rewindMessageIndex + 1);
-  renderCorrectionPanel(sessionManagerService.currentSession.corrections);
+  const rewindResult = dialogueChatController.rewindDialogueToMessageIndex(rewindMessageIndex);
+  if (!rewindResult.isRewound || rewindResult.removedMessage === null) {
+    return;
+  }
   persistCurrentSession();
   renderSessionHistory();
-  setStatusText('Conversation rewound to the selected message');
+  messageInput.value = rewindResult.removedMessage.text;
+  messageInput.focus();
+  setStatusText('Conversation rewound. Edit the message and send it again');
 };
 
 const setStatusText = (statusText: string): void => {
@@ -326,7 +331,7 @@ const setStatusText = (statusText: string): void => {
 };
 
 const setRecordButtonLabel = (isRecordingActive: boolean): void => {
-  recordButton.textContent = isRecordingActive ? 'Stop' : 'Record';
+  recordButton.textContent = '🎤';
   recordButton.className = isRecordingActive ? 'recording-active' : '';
 };
 
@@ -348,12 +353,11 @@ dialogueChatController.bindHistoryChanged((messages) => {
     }
   } else if (messages.length === currentSession.messages.length && messages.length > 0) {
     sessionManagerService.updateLastMessageText(messages.at(-1)?.text ?? '');
+  } else if (messages.length < currentSession.messages.length) {
+    sessionManagerService.truncateSessionToMessageCount(messages.length);
+    renderCorrectionPanel(sessionManagerService.currentSession.corrections);
   } else {
-    sessionManagerService.startNewSession(
-      levelSelect.value as TutorLevel,
-      scenarioSelect.value as TutorScenario,
-    );
-    renderCorrectionPanel([]);
+    renderCorrectionPanel(sessionManagerService.currentSession.corrections);
   }
 });
 dialogueChatController.bindStatusChanged(setStatusText);
