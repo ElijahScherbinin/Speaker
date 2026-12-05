@@ -13,9 +13,19 @@ TTS (Speaches / Kokoro). No cloud services are involved.
 
 ## First Run
 
+The project is deployed inside WSL at `/home/main/speacker`. Clone it there
+and run the stack from that directory:
+
 ```bash
-cd /mnt/d/Development/LLM/Speaker
+git clone https://github.com/ElijahScherbinin/Speaker.git /home/main/speacker
+cd /home/main/speacker
 cp .env.example .env
+```
+
+Then set `LMSTUDIO_BASE_URL` in `.env` to the WSL gateway IP (see
+[LMS Studio Address](#lm-studio-address)), and start:
+
+```bash
 docker compose build
 docker compose up -d
 ```
@@ -34,7 +44,7 @@ in LM Studio yourself.
 ## Updating
 
 ```bash
-cd /mnt/d/Development/LLM/Speaker
+cd /home/main/speacker
 git pull
 docker compose build
 docker compose up -d
