@@ -8,6 +8,7 @@ from starlette.datastructures import Headers
 
 from app.config.ApplicationConfig import ApplicationConfig
 from app.controller.DialogueController import DialogueController
+from app.model.TranscriptionLanguage import TranscriptionLanguage
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
@@ -110,6 +111,29 @@ class TestTranscribeRecordedAudioValidation:
         response_dto = await dialogue_controller.transcribe_recorded_audio(upload_file)
         assert response_dto.transcribed_text == "Hello tutor"
         assert response_dto.detected_language == "en"
+
+    @pytest.mark.asyncio()
+    @respx.mock
+    async def test_auto_mode_sends_bilingual_prompt(self) -> None:
+        transcriptions_route = respx.post(TEST_TRANSCRIPTIONS_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "text": "Hello",
+                    "language": "en",
+                    "segments": [{"text": " Hello", "no_speech_prob": 0.01, "avg_logprob": -0.2}],
+                },
+            )
+        )
+        dialogue_controller = build_dialogue_controller()
+        upload_file = build_upload_file(TEST_WAV_BYTES, "audio/wav")
+        await dialogue_controller.transcribe_recorded_audio(
+            upload_file, transcription_language=TranscriptionLanguage.AUTO
+        )
+        sent_request = transcriptions_route.calls.last.request
+        sent_body_bytes = sent_request.read()
+        assert b'name="prompt"' in sent_body_bytes
+        assert b'name="language"' not in sent_body_bytes
 
 
 class TestTranscribeUpstreamFailures:

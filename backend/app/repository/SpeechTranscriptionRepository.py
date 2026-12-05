@@ -8,6 +8,7 @@ from app.model.TranscriptionSegment import TranscriptionSegment
 from app.repository.ExternalServiceRepository import ExternalServiceRepository
 
 MAX_SEGMENT_DETAIL_LENGTH = 200
+BILINGUAL_PROMPT_TEXT = "The speaker mixes Russian and English in one sentence."
 
 
 class SpeechTranscriptionRepository(ExternalServiceRepository):
@@ -33,6 +34,8 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
         }
         if request_language_code is not None:
             transcription_form_data["language"] = request_language_code
+        else:
+            transcription_form_data["prompt"] = BILINGUAL_PROMPT_TEXT
         try:
             response = await self._http_client.post(
                 f"{self._base_url}/audio/transcriptions",
