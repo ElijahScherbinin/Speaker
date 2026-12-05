@@ -1,7 +1,7 @@
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Response, UploadFile
+from fastapi import APIRouter, HTTPException, Response, UploadFile
 from fastapi.responses import StreamingResponse
 
 from app.config.ApplicationConfig import ApplicationConfig
@@ -9,11 +9,19 @@ from app.dto.DialogueTurnRequestDto import DialogueTurnRequestDto
 from app.dto.DialogueTurnResponseDto import DialogueTurnResponseDto
 from app.dto.SpeechSynthesisRequestDto import SpeechSynthesisRequestDto
 from app.dto.TranscriptionResponseDto import TranscriptionResponseDto
+from app.model.ExternalServiceError import ExternalServiceError, ExternalServiceFailureKind
 from app.repository.SpeechSynthesisRepository import SpeechSynthesisRepository
 from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepository
 from app.service.DialogueTurnService import DialogueTurnService
+from app.utils.RecordingValidationUtils import (
+    has_wav_signature,
+    is_acceptable_recording_content_type,
+)
 
 STREAM_DONE_EVENT_NAME = "done"
+INVALID_RECORDING_STATUS = 400
+UPSTREAM_TIMEOUT_STATUS = 504
+UPSTREAM_UNAVAILABLE_STATUS = 502
 
 
 class DialogueController:
@@ -62,13 +70,60 @@ class DialogueController:
         self, recorded_audio: UploadFile
     ) -> TranscriptionResponseDto:
         recorded_audio_bytes = await recorded_audio.read()
-        transcribed_text = await self._speech_transcription_repository.transcribe_recorded_audio(
+        self._validate_recorded_audio(
             recorded_audio_bytes=recorded_audio_bytes,
-            recorded_audio_file_name=recorded_audio.filename or "recorded-audio.wav",
-            recorded_audio_content_type=recorded_audio.content_type or "audio/wav",
-            whisper_model=self._application_config.whisper_model,
+            recorded_audio_content_type=recorded_audio.content_type,
         )
+        try:
+            transcribed_text = (
+                await self._speech_transcription_repository.transcribe_recorded_audio(
+                    recorded_audio_bytes=recorded_audio_bytes,
+                    recorded_audio_file_name=recorded_audio.filename or "recorded-audio.wav",
+                    recorded_audio_content_type=recorded_audio.content_type or "audio/wav",
+                    whisper_model=self._application_config.whisper_model,
+                )
+            )
+        except ExternalServiceError as external_service_error:
+            raise self._build_transcription_http_error(
+                external_service_error
+            ) from external_service_error
         return TranscriptionResponseDto(transcribed_text=transcribed_text)
+
+    def _validate_recorded_audio(
+        self, recorded_audio_bytes: bytes, recorded_audio_content_type: str | None
+    ) -> None:
+        if len(recorded_audio_bytes) == 0:
+            raise self._build_audio_validation_error(
+                "Recorded audio is empty. Please speak into the microphone"
+            )
+        if not is_acceptable_recording_content_type(recorded_audio_content_type):
+            raise self._build_audio_validation_error(
+                "Recorded audio must be a wav file. Please reload the page and try again"
+            )
+        if not has_wav_signature(recorded_audio_bytes):
+            raise self._build_audio_validation_error(
+                "Recorded audio is not a valid wav stream. Please reload the page and try again"
+            )
+
+    def _build_audio_validation_error(self, detail_text: str) -> HTTPException:
+        return HTTPException(status_code=INVALID_RECORDING_STATUS, detail=detail_text)
+
+    def _build_transcription_http_error(
+        self, external_service_error: ExternalServiceError
+    ) -> HTTPException:
+        if external_service_error.failure_kind == ExternalServiceFailureKind.UPSTREAM_TIMEOUT:
+            return HTTPException(
+                status_code=UPSTREAM_TIMEOUT_STATUS,
+                detail="Speech recognition took too long. Please try a shorter phrase",
+            )
+        if external_service_error.failure_kind == ExternalServiceFailureKind.UPSTREAM_BAD_REQUEST:
+            return HTTPException(
+                status_code=INVALID_RECORDING_STATUS, detail=external_service_error.detail
+            )
+        return HTTPException(
+            status_code=UPSTREAM_UNAVAILABLE_STATUS,
+            detail="Speech recognition service is unavailable. Please try again later",
+        )
 
     async def process_dialogue_turn(
         self, dialogue_turn_request_dto: DialogueTurnRequestDto
