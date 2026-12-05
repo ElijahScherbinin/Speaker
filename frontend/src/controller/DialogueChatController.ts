@@ -26,7 +26,7 @@ export class DialogueChatController {
   private tutorCorrectionMode: TutorCorrectionMode = TutorCorrectionMode.GENTLE;
   private transcriptionLanguage: TranscriptionLanguage = TranscriptionLanguage.AUTO;
   private apiBaseUrl: string;
-  private isTutorTurnInFlight = false;
+  private isTutorReplyPending = false;
   private readonly captureHandlers: SpeechCaptureHandlers;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
@@ -137,7 +137,7 @@ export class DialogueChatController {
       this.onStatusChanged('Type a message or record your speech first');
       return;
     }
-    if (this.isTutorTurnInFlight || this.audioQueuePlaybackService.isPlaybackActive) {
+    if (this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive) {
       this.onStatusChanged('Skipped while tutor was speaking');
       return;
     }
@@ -168,6 +168,10 @@ export class DialogueChatController {
     return this.speechCaptureService.isMonitoringActive;
   }
 
+  get isTutorTurnInFlight(): boolean {
+    return this.isTutorReplyPending;
+  }
+
   private async handleRecordedUtterance(utteranceAudioBlob: Blob): Promise<void> {
     this.onRecordingStateChanged(false);
     await this.transcribeRecordedUtteranceAudio(utteranceAudioBlob);
@@ -194,20 +198,20 @@ export class DialogueChatController {
   }
 
   private async submitUserUtteranceText(userText: string): Promise<void> {
-    this.isTutorTurnInFlight = true;
+    this.isTutorReplyPending = true;
     this.notifyTutorBusyState();
     try {
       this.appendUserMessageWithText(userText);
       await this.requestTutorTurn();
       await this.requestCorrectionAnalysis(userText);
     } finally {
-      this.isTutorTurnInFlight = false;
+      this.isTutorReplyPending = false;
       this.notifyTutorBusyState();
     }
   }
 
   private notifyTutorBusyState(): void {
-    const isTutorBusy = this.isTutorTurnInFlight || this.audioQueuePlaybackService.isPlaybackActive;
+    const isTutorBusy = this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive;
     if (isTutorBusy) {
       this.speechCaptureService.resetUtteranceState();
     }

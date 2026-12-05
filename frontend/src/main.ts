@@ -103,8 +103,8 @@ muteButton.id = 'mute-button';
 muteButton.textContent = 'Mute';
 
 const clearButton = document.createElement('button');
-clearButton.id = 'clear-button';
-clearButton.textContent = 'Clear';
+clearButton.id = 'end-session-button';
+clearButton.textContent = 'End session';
 
 const messageInput = document.createElement('textarea');
 messageInput.id = 'message-input';
@@ -131,19 +131,20 @@ const sidePanelElement = document.createElement('div');
 sidePanelElement.id = 'side-panel';
 sidePanelElement.append(correctionPanelElement, sessionHistoryElement);
 
+const controlsRow = document.createElement('div');
+controlsRow.id = 'controls-row';
+controlsRow.append(muteButton, clearButton);
+
 const chatColumnElement = document.createElement('div');
 chatColumnElement.id = 'chat-column';
 chatColumnElement.append(
+  controlsRow,
   settingsRow,
   chatHistoryElement,
   voiceLevelBarElement,
   statusElement,
   composerRow,
 );
-
-const controlsRow = document.createElement('div');
-controlsRow.id = 'controls-row';
-controlsRow.append(muteButton, clearButton);
 
 appRoot.append(chatColumnElement, sidePanelElement);
 
@@ -191,15 +192,50 @@ const renderSessionHistory = (): void => {
   sessionHistoryTitle.textContent = 'Past sessions';
   sessionHistoryElement.append(sessionHistoryTitle);
   for (const storedSessionDto of storedSessionDtos) {
-    const sessionHistoryItem = document.createElement('div');
+    const sessionHistoryItem = document.createElement('button');
+    sessionHistoryItem.type = 'button';
     sessionHistoryItem.className = 'session-history-item';
     const sessionHistoryDate = new Date(storedSessionDto.started_at_iso);
     const sessionMessageCount = storedSessionDto.messages.filter(
       (messageDto) => messageDto.role === DialogueRole.USER,
     ).length;
     sessionHistoryItem.textContent = `${sessionHistoryDate.toLocaleString()} — ${storedSessionDto.tutor_scenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${storedSessionDto.corrections.length} corrections`;
+    sessionHistoryItem.addEventListener('click', () => {
+      void handleSessionHistoryItemClicked(storedSessionDto.session_id);
+    });
     sessionHistoryElement.append(sessionHistoryItem);
   }
+};
+
+const handleSessionHistoryItemClicked = async (clickedSessionId: string): Promise<void> => {
+  if (dialogueChatController.isTutorTurnInFlight) {
+    setStatusText('Skipped while tutor is answering');
+    return;
+  }
+  if (sessionManagerService.currentSession.messages.length > 0) {
+    persistCurrentSession();
+  }
+  const clickedSessionDto = localSessionStorageService
+    .loadSessionHistory()
+    .find((storedSessionDto) => storedSessionDto.session_id === clickedSessionId);
+  if (clickedSessionDto === undefined) {
+    return;
+  }
+  const clickedSession = dialogueSessionMapper.toDomain(clickedSessionDto);
+  if (clickedSession === null || clickedSession.messages.length === 0) {
+    return;
+  }
+  sessionManagerService.restoreSession(clickedSession);
+  dialogueChatController.restoreDialogueHistory(clickedSession.messages);
+  renderChatHistory(clickedSession.messages);
+  renderCorrectionPanel(clickedSession.corrections);
+  levelSelect.value = clickedSession.tutorLevel;
+  scenarioSelect.value = clickedSession.tutorScenario;
+  dialogueChatController.setTutorLevel(clickedSession.tutorLevel);
+  dialogueChatController.setTutorScenario(clickedSession.tutorScenario);
+  setStatusText(
+    `Session from ${new Date(clickedSessionDto.started_at_iso).toLocaleString()} restored`,
+  );
 };
 
 const persistCurrentSession = (): void => {
@@ -313,7 +349,8 @@ clearButton.addEventListener('click', () => {
     scenarioSelect.value as TutorScenario,
   );
   renderCorrectionPanel([]);
-  setStatusText('Ready');
+  renderSessionHistory();
+  setStatusText('Session ended. Start recording to begin a new one');
 });
 
 levelSelect.addEventListener('change', () => {
@@ -389,7 +426,7 @@ styleElement.textContent = `
   #record-button.recording-active { background: #7f1d1d; }
   #send-button { background: #16a34a; min-width: 96px; }
   #mute-button { background: #64748b; }
-  #clear-button { background: #64748b; }
+  #end-session-button { background: #64748b; }
   #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
   #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
   .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
@@ -398,6 +435,7 @@ styleElement.textContent = `
   .correction-card p { margin: 4px 0 0; }
   #session-history { display: flex; flex-direction: column; gap: 6px; }
   #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
-  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; }
+  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; text-align: left; cursor: pointer; }
+  .session-history-item:hover { border-color: #93c5fd; background: #eff6ff; }
 `;
 document.head.append(styleElement);
