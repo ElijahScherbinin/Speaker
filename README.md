@@ -35,16 +35,20 @@ docker compose up -d
 
 ## How It Works
 
-1. The browser captures your voice with an AudioWorklet, trims silence with a
-   VAD and records each utterance as 16 kHz mono WAV (utterances longer than
-   30 seconds are cut off).
-2. The utterance is transcribed by Speaches (faster-whisper).
-3. The LLM in LM Studio streams a tutor reply sentence by sentence.
-4. Every finished sentence is synthesized by Kokoro TTS and played back.
+1. Press **Record** and speak; press it again (or wait for the 30 second limit)
+   to stop. The utterance is recorded as 16 kHz mono WAV, transcribed and
+   placed into the message input as editable text.
+2. Speech is recognized in Russian and English only. The **language** selector
+   forces one of them; in `auto` mode the backend compares segment confidences
+   and drops low-confidence hallucinated segments (third-language output).
+3. Check or edit the recognized text and press **Send** (or Enter) to deliver
+   it to the tutor.
+4. The LLM in LM Studio streams a tutor reply sentence by sentence.
+5. Every finished sentence is synthesized by Kokoro TTS and played back.
    Pressing **Mute** interrupts the tutor at any time.
-5. In **strict** correction mode every user phrase is additionally analyzed,
+6. In **strict** correction mode every sent phrase is additionally analyzed,
    and mistakes appear in the corrections panel.
-6. The latest session is stored in `localStorage` and restored on reload.
+7. The latest session is stored in `localStorage` and restored on reload.
 
 ## Smoke Check
 
@@ -105,7 +109,14 @@ nothing else in the project depends on the device type.
 Voice capture uses the AudioWorklet API. Chrome and Edge are the target
 browsers; microphone access requires `localhost` or HTTPS.
 
+**Transcription returns an unexpected language.**
+Recognition is restricted to Russian and English. In `auto` mode Whisper
+sometimes appends low-confidence fragments in other languages; the backend
+drops segments with high `no_speech_prob` or low `avg_logprob` and picks the
+stronger of the two languages by total confidence. Use the **language**
+selector to force Russian or English if a mixed phrase is misinterpreted.
+
 **Microphone permission is denied or nothing is recorded.**
 Check the browser address-bar permission. Recording starts after a click on
-**Start listening**; the tutor listens only while it is not speaking
-(half-duplex mode).
+**Record** and stops on the second click; the tutor does not record while it
+is speaking or generating a reply.
