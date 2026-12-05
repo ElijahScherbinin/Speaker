@@ -120,9 +120,11 @@ const settingsRow = document.createElement('div');
 settingsRow.id = 'settings-row';
 settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, muteButton);
 
-const sessionControlsElement = document.createElement('div');
+const sessionControlsElement = document.createElement('section');
 sessionControlsElement.id = 'session-controls';
-sessionControlsElement.append(newSessionButton, sessionHistoryElement);
+const sessionControlsTitle = document.createElement('h3');
+sessionControlsTitle.textContent = 'Sessions';
+sessionControlsElement.append(sessionControlsTitle, newSessionButton, sessionHistoryElement);
 
 const composerRow = document.createElement('div');
 composerRow.id = 'composer-row';
@@ -132,14 +134,9 @@ const sidePanelElement = document.createElement('div');
 sidePanelElement.id = 'side-panel';
 sidePanelElement.append(correctionPanelElement, sessionControlsElement);
 
-const controlsRow = document.createElement('div');
-controlsRow.id = 'controls-row';
-controlsRow.append(newSessionButton);
-
 const chatColumnElement = document.createElement('div');
 chatColumnElement.id = 'chat-column';
 chatColumnElement.append(
-  controlsRow,
   settingsRow,
   chatHistoryElement,
   voiceLevelBarElement,
@@ -186,12 +183,6 @@ const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
 const renderSessionHistory = (): void => {
   sessionHistoryElement.replaceChildren();
   const storedSessionDtos = localSessionStorageService.loadSessionHistory();
-  if (storedSessionDtos.length === 0) {
-    return;
-  }
-  const sessionHistoryTitle = document.createElement('h3');
-  sessionHistoryTitle.textContent = 'Past sessions';
-  sessionHistoryElement.append(sessionHistoryTitle);
   for (const storedSessionDto of storedSessionDtos) {
     const sessionHistoryItem = document.createElement('div');
     sessionHistoryItem.className = 'session-history-item';
@@ -432,7 +423,6 @@ styleElement.textContent = `
   #side-panel { width: 280px; overflow-y: auto; flex-shrink: 0; }
   #settings-row { display: flex; gap: 8px; flex-wrap: wrap; }
   #settings-row select { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
-  #controls-row { display: flex; gap: 8px; justify-content: flex-end; }
   #chat-history { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
@@ -456,16 +446,17 @@ styleElement.textContent = `
   @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
   #send-button { background: #16a34a; min-width: 96px; }
   #mute-button { background: #64748b; }
-  #new-session-button { background: #64748b; width: 100%; margin-bottom: 10px; }
+  #new-session-button { background: #64748b; width: 100%; }
   #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
   #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
   .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
   .correction-category { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #a16207; }
   .correction-explanation { color: #57534e; font-size: 14px; margin: 4px 0 0; }
   .correction-card p { margin: 4px 0 0; }
-  #session-controls { display: flex; flex-direction: column; }
-  #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
-  .session-history-item { display: flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px 4px 4px; }
+  #session-controls { display: flex; flex-direction: column; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+  #session-controls h3 { margin: 0; font-size: 15px; color: #334155; }
+  #session-history { display: flex; flex-direction: column; gap: 6px; }
+  .session-history-item { display: flex; align-items: center; gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px 4px 4px; }
   .session-open-button { flex: 1; background: transparent; border: none; padding: 8px 10px; font-size: 13px; color: #475569; text-align: left; cursor: pointer; line-height: 1.4; }
   .session-open-button:hover { color: #1d4ed8; }
   .session-delete-button { background: transparent; border: none; color: #94a3b8; font-size: 14px; font-weight: 600; padding: 4px 8px; cursor: pointer; }
