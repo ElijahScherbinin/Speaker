@@ -271,6 +271,9 @@ export class DialogueChatController {
   }
 
   private async enqueueSentenceSpeech(sentenceText: string): Promise<void> {
+    if (this.audioQueuePlaybackService.isMuted) {
+      return;
+    }
     const synthesizedSpeechBlob = await this.speakerApiClient.synthesizeTutorSpeech({
       text: sentenceText,
     });

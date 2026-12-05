@@ -2,6 +2,7 @@ export class AudioQueuePlaybackService {
   private readonly audioElement: HTMLAudioElement;
   private ttsQueuePendingItems: string[] = [];
   private isPlaybackBusy = false;
+  private isMutedState = false;
   private resolveCurrentChunkPlayback: (() => void) | null = null;
   private onQueueDrained: () => void = () => {};
 
@@ -13,11 +14,25 @@ export class AudioQueuePlaybackService {
     return this.isPlaybackBusy;
   }
 
+  get isMuted(): boolean {
+    return this.isMutedState;
+  }
+
   bindQueueDrained(onQueueDrained: () => void): void {
     this.onQueueDrained = onQueueDrained;
   }
 
+  setMuted(newIsMuted: boolean): void {
+    this.isMutedState = newIsMuted;
+    if (this.isMutedState) {
+      this.clearQueuedChunks();
+    }
+  }
+
   enqueueSpeechChunk(speechChunkUrl: string): void {
+    if (this.isMutedState) {
+      return;
+    }
     this.ttsQueuePendingItems.push(speechChunkUrl);
     if (!this.isPlaybackBusy) {
       void this.playQueuedChunks();
@@ -37,7 +52,7 @@ export class AudioQueuePlaybackService {
 
   private async playQueuedChunks(): Promise<void> {
     this.isPlaybackBusy = true;
-    while (this.ttsQueuePendingItems.length > 0 && this.isPlaybackBusy) {
+    while (this.ttsQueuePendingItems.length > 0 && this.isPlaybackBusy && !this.isMutedState) {
       const speechChunkUrl = this.ttsQueuePendingItems.shift();
       if (speechChunkUrl === undefined) {
         continue;

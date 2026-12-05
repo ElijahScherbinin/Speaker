@@ -336,7 +336,7 @@ const setRecordButtonLabel = (isRecordingActive: boolean): void => {
 };
 
 const setMuteButtonDisabled = (isTutorBusy: boolean): void => {
-  muteButton.disabled = !isTutorBusy;
+  muteButton.disabled = !isTutorBusy && audioQueuePlaybackService.isMuted;
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
@@ -391,9 +391,20 @@ messageInput.addEventListener('keydown', (keyboardEvent: KeyboardEvent) => {
   }
 });
 
+const handleMuteButtonClick = (): void => {
+  const newIsMuted = !audioQueuePlaybackService.isMuted;
+  audioQueuePlaybackService.setMuted(newIsMuted);
+  muteButton.textContent = newIsMuted ? 'Unmute' : 'Mute';
+  if (newIsMuted) {
+    dialogueChatController.interruptTutorSpeech();
+    setStatusText('Muted: tutor speech is off');
+  } else {
+    setStatusText('Unmuted: tutor speech is on');
+  }
+};
+
 muteButton.addEventListener('click', () => {
-  dialogueChatController.interruptTutorSpeech();
-  setStatusText('Muted tutor speech');
+  handleMuteButtonClick();
 });
 
 newSessionButton.addEventListener('click', () => {
