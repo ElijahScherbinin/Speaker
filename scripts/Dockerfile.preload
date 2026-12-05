@@ -1,0 +1,7 @@
+FROM python:3.12-alpine
+
+WORKDIR /preload
+
+COPY preload-models.py /preload/preload-models.py
+
+ENTRYPOINT ["python", "/preload/preload-models.py"]

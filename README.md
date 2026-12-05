@@ -20,6 +20,13 @@ docker compose build
 docker compose up -d
 ```
 
+On the first start a helper container (`speaches-preload`) waits for the
+Speaches service, downloads the Whisper STT and Kokoro TTS models into the
+`hf-hub-cache` volume and warms them with a tiny request, so the app is usable
+right after startup. On later starts it exits almost immediately (models are
+already downloaded). The only model not managed this way is the LLM you load
+in LM Studio yourself.
+
 - Frontend: http://localhost:8080
 - Backend API: http://localhost:8000/api/health
 - Speaches: http://localhost:9828/health
@@ -96,9 +103,11 @@ If a port is taken, change the left side of the `ports:` mapping in
 `docker-compose.yml` (and `VITE_API_BASE_URL` if the backend port changed).
 
 **Whisper/Kokoro model cache.**
-Models are downloaded into the `hf-hub-cache` Docker volume on first use.
-Deleting the volume (`docker compose down -v`) forces a re-download; on slow
-connections pre-download models into the volume manually instead.
+Models are downloaded into the `hf-hub-cache` Docker volume automatically by
+the `speaches-preload` helper container on every `docker compose up -d`.
+Deleting the volume (`docker compose down -v`) forces a re-download on the
+next start; on slow connections let the helper container finish (watch it with
+`docker compose logs -f speaches-preload`) before using the app.
 
 **GPU.**
 The default Speaches image is CPU-only (`latest-cpu`). For faster
