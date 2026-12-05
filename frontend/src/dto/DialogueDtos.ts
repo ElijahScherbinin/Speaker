@@ -8,6 +8,7 @@ export interface MessageDto {
 
 export interface TranscriptionResponseDto {
   transcribed_text: string;
+  detected_language: string | null;
 }
 
 export interface DialogueTurnRequestDto {

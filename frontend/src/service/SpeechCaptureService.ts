@@ -6,99 +6,92 @@ import {
   UTTERANCE_SAMPLE_RATE,
 } from '../utils/WavAudioUtils';
 
-const DEFAULT_SILENCE_DURATION_MS = 1200;
-const DEFAULT_VOICE_LEVEL_THRESHOLD = 0.02;
 const DEFAULT_MAX_UTTERANCE_DURATION_MS = 30000;
 const WAV_MIME_TYPE = 'audio/wav';
 
-export interface VoiceActivityDetectionHandlers {
+export interface SpeechCaptureHandlers {
   onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
   onUtteranceLimitReached: () => void;
 }
 
-export class VoiceActivityDetectionService {
+export class SpeechCaptureService {
   private mediaStream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;
   private audioWorkletModuleUrl: string | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
-  private monitoringNode: AudioWorkletNode | null = null;
+  private captureNode: AudioWorkletNode | null = null;
   private utteranceRecordedAudioFrames: Float32Array[] = [];
   private smoothedVoiceLevel = 0;
-  private isVoiceDetected = false;
-  private lastVoiceTimestamp = 0;
-  private isMonitoringLoopStarted = false;
-  private isUtteranceDetectionPaused = false;
+  private isRecordingActive = false;
+  private isRecordingSessionStarted = false;
   private isFinalizationInFlight = false;
-  private readonly silenceDurationMs: number;
-  private readonly voiceLevelThreshold: number;
   private readonly maxUtteranceDurationMs: number;
-  private detectionHandlers: VoiceActivityDetectionHandlers | null = null;
+  private captureHandlers: SpeechCaptureHandlers | null = null;
 
-  constructor(
-    silenceDurationMs: number = DEFAULT_SILENCE_DURATION_MS,
-    voiceLevelThreshold: number = DEFAULT_VOICE_LEVEL_THRESHOLD,
-    maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS,
-  ) {
-    this.silenceDurationMs = silenceDurationMs;
-    this.voiceLevelThreshold = voiceLevelThreshold;
+  constructor(maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS) {
     this.maxUtteranceDurationMs = maxUtteranceDurationMs;
   }
 
   get isMonitoringActive(): boolean {
-    return this.isMonitoringLoopStarted;
+    return this.isRecordingSessionStarted;
   }
 
-  pauseUtteranceDetection(): void {
-    this.isUtteranceDetectionPaused = true;
+  get isRecording(): boolean {
+    return this.isRecordingActive;
   }
 
-  resumeUtteranceDetection(): void {
-    if (!this.isMonitoringLoopStarted) {
+  get currentVoiceLevel(): number {
+    return this.smoothedVoiceLevel;
+  }
+
+  bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
+    this.captureHandlers = captureHandlers;
+  }
+
+  async startRecordingSession(): Promise<void> {
+    if (this.isRecordingSessionStarted) {
       return;
     }
-    this.isUtteranceDetectionPaused = false;
-    this.isVoiceDetected = false;
-    this.smoothedVoiceLevel = 0;
-    this.discardRecordedUtteranceFrames();
-  }
-
-  resetUtteranceState(): void {
-    this.isVoiceDetected = false;
-    this.smoothedVoiceLevel = 0;
-    this.lastVoiceTimestamp = 0;
-    this.isUtteranceDetectionPaused = false;
-    this.discardRecordedUtteranceFrames();
-  }
-
-  async startMonitoring(detectionHandlers: VoiceActivityDetectionHandlers): Promise<void> {
-    if (this.isMonitoringLoopStarted) {
-      return;
-    }
-    this.detectionHandlers = detectionHandlers;
     this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this.audioContext = new AudioContext();
     await this.audioContext.resume();
     this.audioWorkletModuleUrl = this.buildWorkletModuleUrl();
     await this.audioContext.audioWorklet.addModule(this.audioWorkletModuleUrl);
     this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
-    this.monitoringNode = new AudioWorkletNode(this.audioContext, 'voice-level-reporter');
-    this.monitoringNode.port.onmessage = (workletMessageEvent: MessageEvent) => {
-      this.handleMonitoringFrame(workletMessageEvent.data as Float32Array);
+    this.captureNode = new AudioWorkletNode(this.audioContext, 'voice-level-reporter');
+    this.captureNode.port.onmessage = (workletMessageEvent: MessageEvent) => {
+      this.handleCaptureFrame(workletMessageEvent.data as Float32Array);
     };
-    this.sourceNode.connect(this.monitoringNode);
-    this.isMonitoringLoopStarted = true;
+    this.sourceNode.connect(this.captureNode);
+    this.isRecordingSessionStarted = true;
   }
 
-  async stopMonitoring(): Promise<void> {
-    if (!this.isMonitoringLoopStarted) {
+  startUtteranceRecording(): void {
+    if (!this.isRecordingSessionStarted || this.isRecordingActive) {
       return;
     }
-    this.isMonitoringLoopStarted = false;
+    this.discardRecordedUtteranceFrames();
+    this.isRecordingActive = true;
+  }
+
+  async stopUtteranceRecording(): Promise<void> {
+    if (!this.isRecordingActive) {
+      return;
+    }
+    this.isRecordingActive = false;
     await this.finalizeCurrentUtterance();
-    this.detectionHandlers = null;
-    this.monitoringNode?.port.close();
-    this.monitoringNode?.disconnect();
+  }
+
+  async stopRecordingSession(): Promise<void> {
+    if (!this.isRecordingSessionStarted) {
+      return;
+    }
+    this.isRecordingSessionStarted = false;
+    this.isRecordingActive = false;
+    this.captureHandlers = null;
+    this.captureNode?.port.close();
+    this.captureNode?.disconnect();
     this.sourceNode?.disconnect();
     await this.audioContext?.close();
     if (this.audioWorkletModuleUrl !== null) {
@@ -108,31 +101,25 @@ export class VoiceActivityDetectionService {
     this.releaseMicrophone();
   }
 
-  private handleMonitoringFrame(frameSamples: Float32Array): void {
-    if (!this.isMonitoringLoopStarted || this.detectionHandlers === null) {
+  resetUtteranceState(): void {
+    this.isRecordingActive = false;
+    this.smoothedVoiceLevel = 0;
+    this.discardRecordedUtteranceFrames();
+  }
+
+  private handleCaptureFrame(frameSamples: Float32Array): void {
+    if (!this.isRecordingSessionStarted || this.captureHandlers === null) {
       return;
     }
     const frameRms = computeAudioFrameRms(frameSamples);
     this.smoothedVoiceLevel = smoothVoiceLevel(this.smoothedVoiceLevel, frameRms);
-    this.detectionHandlers.onVoiceLevelChanged(this.smoothedVoiceLevel);
-    if (this.isUtteranceDetectionPaused) {
-      return;
-    }
-    const currentTimestamp = Date.now();
-    if (this.smoothedVoiceLevel >= this.voiceLevelThreshold) {
-      this.isVoiceDetected = true;
-      this.lastVoiceTimestamp = currentTimestamp;
-    }
-    if (!this.isVoiceDetected) {
+    this.captureHandlers.onVoiceLevelChanged(this.smoothedVoiceLevel);
+    if (!this.isRecordingActive) {
       return;
     }
     this.utteranceRecordedAudioFrames.push(frameSamples);
     if (this.hasReachedUtteranceSampleLimit()) {
-      this.detectionHandlers.onUtteranceLimitReached();
-      void this.finalizeCurrentUtterance();
-      return;
-    }
-    if (currentTimestamp - this.lastVoiceTimestamp >= this.silenceDurationMs) {
+      this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
     }
   }
@@ -143,7 +130,6 @@ export class VoiceActivityDetectionService {
     }
     this.isFinalizationInFlight = true;
     try {
-      this.isVoiceDetected = false;
       this.smoothedVoiceLevel = 0;
       const recordedAudioFrames = this.utteranceRecordedAudioFrames;
       this.utteranceRecordedAudioFrames = [];
@@ -159,12 +145,8 @@ export class VoiceActivityDetectionService {
       );
       const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
       const utteranceAudioBlob = new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
-      if (
-        utteranceAudioBlob.size > 0 &&
-        this.detectionHandlers !== null &&
-        !this.isUtteranceDetectionPaused
-      ) {
-        this.detectionHandlers.onUtteranceRecorded(utteranceAudioBlob);
+      if (utteranceAudioBlob.size > 0 && this.captureHandlers !== null) {
+        this.captureHandlers.onUtteranceRecorded(utteranceAudioBlob);
       }
     } finally {
       this.isFinalizationInFlight = false;

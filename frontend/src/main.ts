@@ -6,19 +6,20 @@ import { DialogueRole } from './model/DialogueRole';
 import { TutorCorrectionMode } from './model/TutorCorrectionMode';
 import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
+import { TranscriptionLanguage } from './model/TranscriptionLanguage';
 import { LocalSessionStorageService } from './repository/LocalSessionStorageService';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
 import { SessionManagerService } from './service/SessionManagerService';
-import { VoiceActivityDetectionService } from './service/VoiceActivityDetectionService';
+import { SpeechCaptureService } from './service/SpeechCaptureService';
 import { resolveStatusVisualState } from './utils/StatusStateUtils';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
 const dialogueTurnStreamService = new DialogueTurnStreamService();
-const voiceActivityDetectionService = new VoiceActivityDetectionService();
+const speechCaptureService = new SpeechCaptureService();
 const sessionManagerService = new SessionManagerService();
 const localSessionStorageService = new LocalSessionStorageService(window.localStorage);
 const dialogueSessionMapper = new DialogueSessionMapper();
@@ -26,7 +27,7 @@ const dialogueChatController = new DialogueChatController(
   speakerApiClient,
   audioQueuePlaybackService,
   dialogueTurnStreamService,
-  voiceActivityDetectionService,
+  speechCaptureService,
   apiBaseUrl,
 );
 
@@ -65,6 +66,11 @@ const correctionModeSelect = buildEnumSelect(
   Object.values(TutorCorrectionMode),
   TutorCorrectionMode.GENTLE,
 );
+const languageSelect = buildEnumSelect(
+  'transcription-language',
+  Object.values(TranscriptionLanguage),
+  TranscriptionLanguage.AUTO,
+);
 
 const chatHistoryElement = document.createElement('div');
 chatHistoryElement.id = 'chat-history';
@@ -84,9 +90,13 @@ statusIndicatorElement.id = 'status-indicator';
 statusElement.append(statusIndicatorElement);
 statusElement.append('Ready');
 
-const listenButton = document.createElement('button');
-listenButton.id = 'listen-button';
-listenButton.textContent = 'Start listening';
+const recordButton = document.createElement('button');
+recordButton.id = 'record-button';
+recordButton.textContent = 'Record';
+
+const sendButton = document.createElement('button');
+sendButton.id = 'send-button';
+sendButton.textContent = 'Send';
 
 const muteButton = document.createElement('button');
 muteButton.id = 'mute-button';
@@ -94,7 +104,12 @@ muteButton.textContent = 'Mute';
 
 const clearButton = document.createElement('button');
 clearButton.id = 'clear-button';
-clearButton.textContent = 'Clear chat';
+clearButton.textContent = 'Clear';
+
+const messageInput = document.createElement('textarea');
+messageInput.id = 'message-input';
+messageInput.rows = 2;
+messageInput.placeholder = 'Type a message or record your speech...';
 
 const voiceLevelBarElement = document.createElement('div');
 voiceLevelBarElement.id = 'voice-level-bar';
@@ -104,24 +119,33 @@ voiceLevelMeterElement.id = 'voice-level-meter';
 
 voiceLevelBarElement.append(voiceLevelMeterElement);
 
-const controlsRow = document.createElement('div');
-controlsRow.append(
-  levelSelect,
-  scenarioSelect,
-  correctionModeSelect,
-  listenButton,
-  muteButton,
-  clearButton,
+const settingsRow = document.createElement('div');
+settingsRow.id = 'settings-row';
+settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, languageSelect);
+
+const composerRow = document.createElement('div');
+composerRow.id = 'composer-row';
+composerRow.append(messageInput, recordButton, sendButton);
+
+const sidePanelElement = document.createElement('div');
+sidePanelElement.id = 'side-panel';
+sidePanelElement.append(correctionPanelElement, sessionHistoryElement);
+
+const chatColumnElement = document.createElement('div');
+chatColumnElement.id = 'chat-column';
+chatColumnElement.append(
+  settingsRow,
+  chatHistoryElement,
+  voiceLevelBarElement,
+  statusElement,
+  composerRow,
 );
 
-appRoot.append(
-  controlsRow,
-  voiceLevelBarElement,
-  chatHistoryElement,
-  correctionPanelElement,
-  statusElement,
-  sessionHistoryElement,
-);
+const controlsRow = document.createElement('div');
+controlsRow.id = 'controls-row';
+controlsRow.append(muteButton, clearButton);
+
+appRoot.append(chatColumnElement, sidePanelElement);
 
 const correctionCategoryLabels: Record<CorrectionCategory, string> = {
   [CorrectionCategory.GRAMMAR]: 'grammar',
@@ -198,6 +222,7 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
     messageBubble.textContent = message.text;
     chatHistoryElement.append(messageBubble);
   }
+  chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
 };
 
 const setStatusText = (statusText: string): void => {
@@ -207,8 +232,9 @@ const setStatusText = (statusText: string): void => {
   statusElement.append(statusText);
 };
 
-const setListenButtonLabel = (isListeningActive: boolean): void => {
-  listenButton.textContent = isListeningActive ? 'Stop listening' : 'Start listening';
+const setRecordButtonLabel = (isRecordingActive: boolean): void => {
+  recordButton.textContent = isRecordingActive ? 'Stop' : 'Record';
+  recordButton.className = isRecordingActive ? 'recording-active' : '';
 };
 
 const setMuteButtonDisabled = (isTutorBusy: boolean): void => {
@@ -240,31 +266,33 @@ dialogueChatController.bindHistoryChanged((messages) => {
 dialogueChatController.bindStatusChanged(setStatusText);
 dialogueChatController.bindTutorBusyChanged(setMuteButtonDisabled);
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
+dialogueChatController.bindDraftTextChanged((draftText: string) => {
+  messageInput.value = draftText;
+  messageInput.focus();
+});
+dialogueChatController.bindRecordingStateChanged(setRecordButtonLabel);
 dialogueChatController.bindCorrectionsAnalyzed((corrections) => {
   sessionManagerService.appendCorrections(corrections);
   renderCorrectionPanel(sessionManagerService.currentSession.corrections);
   persistCurrentSession();
 });
 
-const handleListenButtonClick = async (): Promise<void> => {
-  try {
-    if (dialogueChatController.isVoiceMonitoringActive) {
-      dialogueChatController.handleListeningStopped();
-      setListenButtonLabel(false);
-      setStatusText('Ready');
-    } else {
-      await dialogueChatController.handleListeningStarted();
-      setListenButtonLabel(true);
-      setStatusText('Listening... just speak after the tutor finishes');
-    }
-  } catch (interactionError) {
-    setStatusText(
-      `Error: ${interactionError instanceof Error ? interactionError.message : interactionError}`,
-    );
-  }
+const handleRecordButtonClick = (): void => {
+  void dialogueChatController.handleRecordButtonClicked();
 };
 
-listenButton.addEventListener('click', () => void handleListenButtonClick());
+recordButton.addEventListener('click', () => void handleRecordButtonClick());
+
+sendButton.addEventListener('click', () => {
+  void dialogueChatController.handleSubmitButtonClicked(messageInput.value);
+});
+
+messageInput.addEventListener('keydown', (keyboardEvent: KeyboardEvent) => {
+  if (keyboardEvent.key === 'Enter' && !keyboardEvent.shiftKey) {
+    keyboardEvent.preventDefault();
+    void dialogueChatController.handleSubmitButtonClicked(messageInput.value);
+  }
+});
 
 muteButton.addEventListener('click', () => {
   dialogueChatController.interruptTutorSpeech();
@@ -294,6 +322,10 @@ correctionModeSelect.addEventListener('change', () => {
   dialogueChatController.setTutorCorrectionMode(correctionModeSelect.value as TutorCorrectionMode);
 });
 
+languageSelect.addEventListener('change', () => {
+  dialogueChatController.setTranscriptionLanguage(languageSelect.value as TranscriptionLanguage);
+});
+
 window.addEventListener('pagehide', () => {
   persistCurrentSession();
 });
@@ -319,37 +351,47 @@ const restoreLatestSession = (): void => {
 };
 
 restoreLatestSession();
+renderSessionHistory();
 
 const styleElement = document.createElement('style');
 styleElement.textContent = `
-  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f5f7fa; }
-  #tutor-level, #tutor-scenario, #tutor-correction-mode { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
-  button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
-  button:disabled { background: #94a3b8; cursor: default; }
-  #listen-button { background: #dc2626; }
-  #mute-button { background: #64748b; }
-  #clear-button { background: #64748b; }
-  #voice-level-bar { height: 8px; background: #e2e8f0; border-radius: 4px; margin: 12px 0; overflow: hidden; }
-  #voice-level-meter { height: 100%; width: 0%; background: #16a34a; transition: width 80ms linear; }
-  #chat-history { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; min-height: 300px; }
-  .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fa; }
+  #app { display: flex; gap: 16px; max-width: 980px; margin: 0 auto; padding: 16px; height: 100vh; box-sizing: border-box; }
+  #chat-column { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  #side-panel { width: 280px; overflow-y: auto; flex-shrink: 0; }
+  #settings-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  #settings-row select { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
+  #controls-row { display: flex; gap: 8px; justify-content: flex-end; }
+  #chat-history { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 200px; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
+  .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
-  .chat-bubble-tutor { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; }
-  #correction-panel { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-  #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
-  .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
-  .correction-category { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #a16207; }
-  .correction-explanation { color: #57534e; font-size: 14px; margin: 4px 0 0; }
-  .correction-card p { margin: 4px 0 0; }
-  #session-history { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
-  #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
-  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; }
-  #status-bar { color: #475569; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  .chat-bubble-tutor { align-self: flex-start; background: #f1f5f9; }
+  #voice-level-bar { height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
+  #voice-level-meter { height: 100%; width: 0%; background: #16a34a; transition: width 80ms linear; }
+  #status-bar { color: #475569; font-size: 14px; margin: 0; display: flex; align-items: center; gap: 8px; }
   #status-indicator { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
   #status-indicator.listening { background: #16a34a; }
   #status-indicator.busy { background: #2563eb; animation: status-pulse 1s ease-in-out infinite; }
   #status-indicator.warning { background: #f59e0b; }
   #status-indicator.error { background: #dc2626; }
   @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  #composer-row { display: flex; gap: 8px; align-items: flex-end; }
+  #message-input { flex: 1; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: none; }
+  button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
+  button:disabled { background: #94a3b8; cursor: default; }
+  #record-button { background: #dc2626; min-width: 96px; }
+  #record-button.recording-active { background: #7f1d1d; }
+  #send-button { background: #16a34a; min-width: 96px; }
+  #mute-button { background: #64748b; }
+  #clear-button { background: #64748b; }
+  #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+  #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
+  .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
+  .correction-category { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #a16207; }
+  .correction-explanation { color: #57534e; font-size: 14px; margin: 4px 0 0; }
+  .correction-card p { margin: 4px 0 0; }
+  #session-history { display: flex; flex-direction: column; gap: 6px; }
+  #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
+  .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; }
 `;
 document.head.append(styleElement);

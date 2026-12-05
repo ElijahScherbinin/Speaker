@@ -5,6 +5,7 @@ import type {
   TranscriptionResponseDto,
 } from '../dto/DialogueDtos';
 import type { CorrectionAnalysisRequestDto, CorrectionReportDto } from '../dto/CorrectionDtos';
+import { TranscriptionLanguage } from '../model/TranscriptionLanguage';
 import { buildApiErrorMessage } from '../utils/ApiErrorUtils';
 import {
   describeConnectionFailure,
@@ -23,11 +24,15 @@ export class SpeakerApiClient {
   async transcribeRecordedAudio(
     recordedAudioBlob: Blob,
     recordedAudioFileName: string,
+    transcriptionLanguage: TranscriptionLanguage,
   ): Promise<TranscriptionResponseDto> {
     const recordedAudioFormData = new FormData();
     recordedAudioFormData.append('recorded_audio', recordedAudioBlob, recordedAudioFileName);
+    const requestQuery = new URLSearchParams({
+      transcription_language: transcriptionLanguage,
+    });
     const response = await this.requestJsonResource(
-      `${this.apiBaseUrl}/api/dialogue/transcribe`,
+      `${this.apiBaseUrl}/api/dialogue/transcribe?${requestQuery.toString()}`,
       { method: 'POST', body: recordedAudioFormData },
       'Transcription failed',
     );
