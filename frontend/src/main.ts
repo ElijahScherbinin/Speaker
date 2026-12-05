@@ -12,6 +12,7 @@ import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
 import { SessionManagerService } from './service/SessionManagerService';
 import { VoiceActivityDetectionService } from './service/VoiceActivityDetectionService';
+import { resolveStatusVisualState } from './utils/StatusStateUtils';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
@@ -76,7 +77,12 @@ sessionHistoryElement.id = 'session-history';
 
 const statusElement = document.createElement('p');
 statusElement.id = 'status-bar';
-statusElement.textContent = 'Ready';
+
+const statusIndicatorElement = document.createElement('span');
+statusIndicatorElement.id = 'status-indicator';
+
+statusElement.append(statusIndicatorElement);
+statusElement.append('Ready');
 
 const listenButton = document.createElement('button');
 listenButton.id = 'listen-button';
@@ -195,7 +201,10 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
 };
 
 const setStatusText = (statusText: string): void => {
-  statusElement.textContent = statusText;
+  statusIndicatorElement.className = resolveStatusVisualState(statusText);
+  statusElement.textContent = '';
+  statusElement.append(statusIndicatorElement);
+  statusElement.append(statusText);
 };
 
 const setListenButtonLabel = (isListeningActive: boolean): void => {
@@ -335,6 +344,12 @@ styleElement.textContent = `
   #session-history { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
   #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
   .session-history-item { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; font-size: 13px; color: #475569; }
-  #status-bar { color: #475569; font-size: 14px; }
+  #status-bar { color: #475569; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+  #status-indicator { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
+  #status-indicator.listening { background: #16a34a; }
+  #status-indicator.busy { background: #2563eb; animation: status-pulse 1s ease-in-out infinite; }
+  #status-indicator.warning { background: #f59e0b; }
+  #status-indicator.error { background: #dc2626; }
+  @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 `;
 document.head.append(styleElement);
