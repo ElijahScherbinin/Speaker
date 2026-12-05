@@ -12,6 +12,11 @@ import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService'
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
 import { SpeechCaptureService, type SpeechCaptureHandlers } from '../service/SpeechCaptureService';
 
+export interface RewindResult {
+  isRewound: boolean;
+  removedMessage: Message | null;
+}
+
 export class DialogueChatController {
   private readonly speakerApiClient: SpeakerApiClient;
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
@@ -147,18 +152,25 @@ export class DialogueChatController {
     this.onHistoryChanged(this.dialogueHistoryMessages);
   }
 
-  rewindDialogueToMessageIndex(rewindMessageIndex: number): void {
+  rewindDialogueToMessageIndex(rewindMessageIndex: number): RewindResult {
+    const notRewoundResult: RewindResult = { isRewound: false, removedMessage: null };
     if (this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive) {
       this.onStatusChanged('Skipped while tutor is answering');
-      return;
+      return notRewoundResult;
     }
-    if (rewindMessageIndex < 0 || rewindMessageIndex >= this.dialogueHistoryMessages.length) {
-      return;
+    const rewindTargetMessage = this.dialogueHistoryMessages[rewindMessageIndex];
+    if (
+      rewindTargetMessage === undefined ||
+      rewindTargetMessage.role !== DialogueRole.USER ||
+      rewindMessageIndex >= this.dialogueHistoryMessages.length - 1
+    ) {
+      return notRewoundResult;
     }
     this.dialogueTurnStreamService.interruptStreaming();
     this.audioQueuePlaybackService.clearQueuedChunks();
-    this.dialogueHistoryMessages = this.dialogueHistoryMessages.slice(0, rewindMessageIndex + 1);
+    this.dialogueHistoryMessages = this.dialogueHistoryMessages.slice(0, rewindMessageIndex);
     this.onHistoryChanged(this.dialogueHistoryMessages);
+    return { isRewound: true, removedMessage: rewindTargetMessage };
   }
 
   restoreDialogueHistory(restoredMessages: readonly Message[]): void {
