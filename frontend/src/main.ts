@@ -6,7 +6,6 @@ import { DialogueRole } from './model/DialogueRole';
 import { TutorCorrectionMode } from './model/TutorCorrectionMode';
 import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
-import { TranscriptionLanguage } from './model/TranscriptionLanguage';
 import { LocalSessionStorageService } from './repository/LocalSessionStorageService';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
@@ -66,11 +65,6 @@ const correctionModeSelect = buildEnumSelect(
   Object.values(TutorCorrectionMode),
   TutorCorrectionMode.GENTLE,
 );
-const languageSelect = buildEnumSelect(
-  'transcription-language',
-  Object.values(TranscriptionLanguage),
-  TranscriptionLanguage.AUTO,
-);
 
 const chatHistoryElement = document.createElement('div');
 chatHistoryElement.id = 'chat-history';
@@ -92,23 +86,26 @@ statusElement.append('Ready');
 
 const recordButton = document.createElement('button');
 recordButton.id = 'record-button';
-recordButton.textContent = 'Record';
+recordButton.className = 'icon-button';
+recordButton.setAttribute('aria-label', 'Record speech');
+recordButton.textContent = '🎤';
 
 const sendButton = document.createElement('button');
 sendButton.id = 'send-button';
+sendButton.setAttribute('aria-label', 'Send message');
 sendButton.textContent = 'Send';
 
 const muteButton = document.createElement('button');
 muteButton.id = 'mute-button';
 muteButton.textContent = 'Mute';
 
-const clearButton = document.createElement('button');
-clearButton.id = 'end-session-button';
-clearButton.textContent = 'New session';
+const newSessionButton = document.createElement('button');
+newSessionButton.id = 'new-session-button';
+newSessionButton.textContent = 'New session';
 
 const messageInput = document.createElement('textarea');
 messageInput.id = 'message-input';
-messageInput.rows = 2;
+messageInput.rows = 4;
 messageInput.placeholder = 'Type a message or record your speech...';
 
 const voiceLevelBarElement = document.createElement('div');
@@ -121,7 +118,11 @@ voiceLevelBarElement.append(voiceLevelMeterElement);
 
 const settingsRow = document.createElement('div');
 settingsRow.id = 'settings-row';
-settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, languageSelect);
+settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, muteButton);
+
+const sessionControlsElement = document.createElement('div');
+sessionControlsElement.id = 'session-controls';
+sessionControlsElement.append(newSessionButton, sessionHistoryElement);
 
 const composerRow = document.createElement('div');
 composerRow.id = 'composer-row';
@@ -129,11 +130,11 @@ composerRow.append(messageInput, recordButton, sendButton);
 
 const sidePanelElement = document.createElement('div');
 sidePanelElement.id = 'side-panel';
-sidePanelElement.append(correctionPanelElement, sessionHistoryElement);
+sidePanelElement.append(correctionPanelElement, sessionControlsElement);
 
 const controlsRow = document.createElement('div');
 controlsRow.id = 'controls-row';
-controlsRow.append(muteButton, clearButton);
+controlsRow.append(newSessionButton);
 
 const chatColumnElement = document.createElement('div');
 chatColumnElement.id = 'chat-column';
@@ -371,13 +372,14 @@ muteButton.addEventListener('click', () => {
   setStatusText('Muted tutor speech');
 });
 
-clearButton.addEventListener('click', () => {
+newSessionButton.addEventListener('click', () => {
   persistCurrentSession();
   dialogueChatController.clearDialogueHistory();
   sessionManagerService.startNewSession(
     levelSelect.value as TutorLevel,
     scenarioSelect.value as TutorScenario,
   );
+  renderChatHistory([]);
   renderCorrectionPanel([]);
   renderSessionHistory();
   setStatusText('Session saved. New session started');
@@ -393,10 +395,6 @@ scenarioSelect.addEventListener('change', () => {
 
 correctionModeSelect.addEventListener('change', () => {
   dialogueChatController.setTutorCorrectionMode(correctionModeSelect.value as TutorCorrectionMode);
-});
-
-languageSelect.addEventListener('change', () => {
-  dialogueChatController.setTranscriptionLanguage(languageSelect.value as TranscriptionLanguage);
 });
 
 window.addEventListener('pagehide', () => {
@@ -449,21 +447,23 @@ styleElement.textContent = `
   #status-indicator.error { background: #dc2626; }
   @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   #composer-row { display: flex; gap: 8px; align-items: flex-end; }
-  #message-input { flex: 1; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: none; }
+  #message-input { flex: 1; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: vertical; line-height: 1.4; }
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
-  #record-button { background: #dc2626; min-width: 96px; }
-  #record-button.recording-active { background: #7f1d1d; }
+  .icon-button { font-size: 20px; line-height: 1; padding: 10px 14px; }
+  #record-button { background: #dc2626; }
+  #record-button.recording-active { background: #7f1d1d; animation: record-pulse 1.2s ease-in-out infinite; }
+  @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
   #send-button { background: #16a34a; min-width: 96px; }
   #mute-button { background: #64748b; }
-  #end-session-button { background: #64748b; }
+  #new-session-button { background: #64748b; width: 100%; margin-bottom: 10px; }
   #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
   #correction-panel h3 { margin: 0; font-size: 15px; color: #334155; }
   .correction-card { background: #fefce8; border: 1px solid #fde047; border-radius: 12px; padding: 10px 14px; }
   .correction-category { font-size: 12px; font-weight: 600; text-transform: uppercase; color: #a16207; }
   .correction-explanation { color: #57534e; font-size: 14px; margin: 4px 0 0; }
   .correction-card p { margin: 4px 0 0; }
-  #session-history { display: flex; flex-direction: column; gap: 6px; }
+  #session-controls { display: flex; flex-direction: column; }
   #session-history h3 { margin: 0; font-size: 15px; color: #334155; }
   .session-history-item { display: flex; align-items: center; gap: 6px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px 4px 4px; }
   .session-open-button { flex: 1; background: transparent; border: none; padding: 8px 10px; font-size: 13px; color: #475569; text-align: left; cursor: pointer; line-height: 1.4; }

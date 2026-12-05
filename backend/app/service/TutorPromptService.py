@@ -37,26 +37,6 @@ class TutorPromptService(BaseModel):
             "Scenario: job interview. Act as a friendly interviewer for a role the student "
             "wants. Ask one interview question at a time."
         ),
-        TutorScenario.TRAVEL: (
-            "Scenario: travel situations. Role-play airport, hotel, restaurant and "
-            "directions situations, one situation at a time."
-        ),
-        TutorScenario.AIRPORT: (
-            "Scenario: at the airport. Role-play check-in, security and boarding "
-            "conversations with the student as the passenger."
-        ),
-        TutorScenario.CAFE: (
-            "Scenario: cafe. Take the student's order, ask about size, milk and extras, "
-            "and handle small payment talk."
-        ),
-        TutorScenario.RESTAURANT: (
-            "Scenario: at the restaurant. Seat the student, present the menu, take the "
-            "order and bring the bill."
-        ),
-        TutorScenario.HOTEL: (
-            "Scenario: at the hotel. Handle check-in, room questions, breakfast hours and "
-            "check-out with the student as the guest."
-        ),
     }
 
     _CORRECTION_MODE_RULES: ClassVar[dict[TutorCorrectionMode, str]] = {

@@ -7,7 +7,6 @@ import { type Message } from '../model/Message';
 import { TutorCorrectionMode } from '../model/TutorCorrectionMode';
 import { TutorLevel } from '../model/TutorLevel';
 import { TutorScenario } from '../model/TutorScenario';
-import { TranscriptionLanguage } from '../model/TranscriptionLanguage';
 import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
@@ -24,7 +23,6 @@ export class DialogueChatController {
   private tutorLevel: TutorLevel = TutorLevel.BEGINNER;
   private tutorScenario: TutorScenario = TutorScenario.FREE_TALK;
   private tutorCorrectionMode: TutorCorrectionMode = TutorCorrectionMode.GENTLE;
-  private transcriptionLanguage: TranscriptionLanguage = TranscriptionLanguage.AUTO;
   private apiBaseUrl: string;
   private isTutorReplyPending = false;
   private readonly captureHandlers: SpeechCaptureHandlers;
@@ -108,10 +106,6 @@ export class DialogueChatController {
     this.tutorCorrectionMode = tutorCorrectionMode;
   }
 
-  setTranscriptionLanguage(transcriptionLanguage: TranscriptionLanguage): void {
-    this.transcriptionLanguage = transcriptionLanguage;
-  }
-
   async handleRecordButtonClicked(): Promise<void> {
     try {
       if (this.speechCaptureService.isRecording) {
@@ -181,11 +175,7 @@ export class DialogueChatController {
     try {
       this.onStatusChanged('Transcribing...');
       const transcriptionResponseDto: TranscriptionResponseDto =
-        await this.speakerApiClient.transcribeRecordedAudio(
-          utteranceAudioBlob,
-          'user-speech.wav',
-          this.transcriptionLanguage,
-        );
+        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.wav');
       this.onDraftTextChanged(transcriptionResponseDto.transcribed_text);
       this.onStatusChanged('Ready');
     } catch (transcriptionError: unknown) {

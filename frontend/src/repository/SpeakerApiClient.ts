@@ -24,12 +24,11 @@ export class SpeakerApiClient {
   async transcribeRecordedAudio(
     recordedAudioBlob: Blob,
     recordedAudioFileName: string,
-    transcriptionLanguage: TranscriptionLanguage,
   ): Promise<TranscriptionResponseDto> {
     const recordedAudioFormData = new FormData();
     recordedAudioFormData.append('recorded_audio', recordedAudioBlob, recordedAudioFileName);
     const requestQuery = new URLSearchParams({
-      transcription_language: transcriptionLanguage,
+      transcription_language: TranscriptionLanguage.AUTO,
     });
     const response = await this.requestJsonResource(
       `${this.apiBaseUrl}/api/dialogue/transcribe?${requestQuery.toString()}`,

@@ -6,7 +6,7 @@ from app.model.TutorLevel import TutorLevel
 from app.model.TutorScenario import TutorScenario
 from app.service.TutorPromptService import TutorPromptService
 
-EXPECTED_SCENARIO_COUNT: int = 8
+EXPECTED_SCENARIO_COUNT: int = 3
 
 
 class TestTutorPromptServiceBuildSystemPrompt:
@@ -53,7 +53,7 @@ class TestTutorPromptServiceBuildSystemPrompt:
         self, tutor_prompt_service: TutorPromptService
     ) -> None:
         system_prompt = tutor_prompt_service.build_system_prompt(
-            TutorLevel.BEGINNER, TutorScenario.TRAVEL
+            TutorLevel.BEGINNER, TutorScenario.SMALL_TALK
         )
         assert "follow-up question" in system_prompt
 
