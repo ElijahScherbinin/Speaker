@@ -213,6 +213,12 @@ const persistCurrentSession = (): void => {
   renderSessionHistory();
 };
 
+const scrollChatHistoryToLatestMessage = (): void => {
+  requestAnimationFrame(() => {
+    chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
+  });
+};
+
 const renderChatHistory = (messages: readonly { role: string; text: string }[]): void => {
   chatHistoryElement.replaceChildren();
   for (const message of messages) {
@@ -222,7 +228,7 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
     messageBubble.textContent = message.text;
     chatHistoryElement.append(messageBubble);
   }
-  chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
+  scrollChatHistoryToLatestMessage();
 };
 
 const setStatusText = (statusText: string): void => {
@@ -362,7 +368,7 @@ styleElement.textContent = `
   #settings-row { display: flex; gap: 8px; flex-wrap: wrap; }
   #settings-row select { padding: 8px; border-radius: 8px; border: 1px solid #ccc; }
   #controls-row { display: flex; gap: 8px; justify-content: flex-end; }
-  #chat-history { flex: 1; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 200px; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
+  #chat-history { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
   .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
   .chat-bubble-tutor { align-self: flex-start; background: #f1f5f9; }
