@@ -120,15 +120,19 @@ const settingsRow = document.createElement('div');
 settingsRow.id = 'settings-row';
 settingsRow.append(levelSelect, scenarioSelect, correctionModeSelect, muteButton);
 
+const composerActionsRow = document.createElement('div');
+composerActionsRow.id = 'composer-actions-row';
+composerActionsRow.append(recordButton, sendButton);
+
+const composerElement = document.createElement('section');
+composerElement.id = 'composer';
+composerElement.append(messageInput, settingsRow, composerActionsRow);
+
 const sessionControlsElement = document.createElement('section');
 sessionControlsElement.id = 'session-controls';
 const sessionControlsTitle = document.createElement('h3');
 sessionControlsTitle.textContent = 'Sessions';
 sessionControlsElement.append(sessionControlsTitle, newSessionButton, sessionHistoryElement);
-
-const composerRow = document.createElement('div');
-composerRow.id = 'composer-row';
-composerRow.append(messageInput, recordButton, sendButton);
 
 const sidePanelElement = document.createElement('div');
 sidePanelElement.id = 'side-panel';
@@ -136,13 +140,7 @@ sidePanelElement.append(correctionPanelElement, sessionControlsElement);
 
 const chatColumnElement = document.createElement('div');
 chatColumnElement.id = 'chat-column';
-chatColumnElement.append(
-  settingsRow,
-  chatHistoryElement,
-  voiceLevelBarElement,
-  statusElement,
-  composerRow,
-);
+chatColumnElement.append(chatHistoryElement, voiceLevelBarElement, statusElement, composerElement);
 
 appRoot.append(chatColumnElement, sidePanelElement);
 
@@ -436,15 +434,16 @@ styleElement.textContent = `
   #status-indicator.warning { background: #f59e0b; }
   #status-indicator.error { background: #dc2626; }
   @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-  #composer-row { display: flex; gap: 8px; align-items: flex-end; }
-  #message-input { flex: 1; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: vertical; line-height: 1.4; }
+  #composer { display: flex; flex-direction: column; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; }
+  #composer-actions-row { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+  #message-input { width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 12px; border: 1px solid #cbd5e1; font-family: inherit; font-size: 15px; resize: vertical; line-height: 1.4; }
   button { padding: 10px 18px; border-radius: 8px; border: none; background: #2563eb; color: white; font-size: 15px; cursor: pointer; }
   button:disabled { background: #94a3b8; cursor: default; }
   .icon-button { font-size: 20px; line-height: 1; padding: 10px 14px; }
   #record-button { background: #dc2626; }
   #record-button.recording-active { background: #7f1d1d; animation: record-pulse 1.2s ease-in-out infinite; }
   @keyframes record-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
-  #send-button { background: #16a34a; min-width: 96px; }
+  #send-button { background: #16a34a; min-width: 110px; }
   #mute-button { background: #64748b; }
   #new-session-button { background: #64748b; width: 100%; }
   #correction-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
