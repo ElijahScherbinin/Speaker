@@ -112,6 +112,10 @@ export class DialogueChatController {
   }
 
   async handleRecordButtonClicked(): Promise<void> {
+    if (this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive) {
+      this.onStatusChanged('Skipped while tutor is speaking');
+      return;
+    }
     try {
       if (this.speechCaptureService.isRecording) {
         await this.speechCaptureService.stopUtteranceRecording();

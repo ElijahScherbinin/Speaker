@@ -343,8 +343,12 @@ const setRecordButtonLabel = (isRecordingActive: boolean): void => {
   cancelRecordButton.hidden = !isRecordingActive;
 };
 
-const setMuteButtonDisabled = (isTutorBusy: boolean): void => {
-  muteButton.disabled = !isTutorBusy && audioQueuePlaybackService.isMuted;
+const setTutorBusyUiState = (isTutorBusy: boolean): void => {
+  recordButton.disabled = isTutorBusy;
+  cancelRecordButton.disabled = isTutorBusy;
+  if (isTutorBusy) {
+    cancelRecordButton.hidden = true;
+  }
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
@@ -369,7 +373,7 @@ dialogueChatController.bindHistoryChanged((messages) => {
   }
 });
 dialogueChatController.bindStatusChanged(setStatusText);
-dialogueChatController.bindTutorBusyChanged(setMuteButtonDisabled);
+dialogueChatController.bindTutorBusyChanged(setTutorBusyUiState);
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
 dialogueChatController.bindDraftTextChanged((draftText: string) => {
   messageInput.value = draftText;
