@@ -1,4 +1,5 @@
 import { type Correction } from '../model/Correction';
+import { DialogueRole } from '../model/DialogueRole';
 import { type DialogueSession } from '../model/DialogueSession';
 import { type Message } from '../model/Message';
 import { TutorLevel } from '../model/TutorLevel';
@@ -53,6 +54,26 @@ export class SessionManagerService {
       ...this.currentDialogueSession,
       corrections: [...this.currentDialogueSession.corrections, ...corrections],
     };
+  }
+
+  truncateSessionToMessageCount(keptMessageCount: number): Correction[] {
+    const dialogueMessages = this.currentDialogueSession.messages;
+    const safeKeptMessageCount = Math.max(0, Math.min(keptMessageCount, dialogueMessages.length));
+    const keptMessages = dialogueMessages.slice(0, safeKeptMessageCount);
+    const removedUserMessageCount = dialogueMessages
+      .slice(safeKeptMessageCount)
+      .filter((removedMessage) => removedMessage.role === DialogueRole.USER).length;
+    const keptCorrectionCount = Math.max(
+      0,
+      this.currentDialogueSession.corrections.length - removedUserMessageCount,
+    );
+    const discardedCorrections = this.currentDialogueSession.corrections.slice(keptCorrectionCount);
+    this.currentDialogueSession = {
+      ...this.currentDialogueSession,
+      messages: keptMessages,
+      corrections: this.currentDialogueSession.corrections.slice(0, keptCorrectionCount),
+    };
+    return discardedCorrections;
   }
 
   resetSession(): void {

@@ -281,14 +281,41 @@ const scrollChatHistoryToLatestMessage = (): void => {
 
 const renderChatHistory = (messages: readonly { role: string; text: string }[]): void => {
   chatHistoryElement.replaceChildren();
-  for (const message of messages) {
+  const lastMessageIndex = messages.length - 1;
+  messages.forEach((message, messageIndex) => {
+    const messageRow = document.createElement('div');
+    messageRow.className =
+      message.role === 'tutor'
+        ? 'chat-message-row chat-row-tutor'
+        : 'chat-message-row chat-row-user';
     const messageBubble = document.createElement('div');
     messageBubble.className =
       message.role === 'tutor' ? 'chat-bubble chat-bubble-tutor' : 'chat-bubble chat-bubble-user';
     messageBubble.textContent = message.text;
-    chatHistoryElement.append(messageBubble);
-  }
+    messageRow.append(messageBubble);
+    if (messageIndex < lastMessageIndex) {
+      const rewindButton = document.createElement('button');
+      rewindButton.type = 'button';
+      rewindButton.className = 'rewind-button';
+      rewindButton.textContent = '⟲';
+      rewindButton.title = 'Reset the conversation to this message';
+      rewindButton.addEventListener('click', () => {
+        handleRewindClicked(messageIndex);
+      });
+      messageRow.append(rewindButton);
+    }
+    chatHistoryElement.append(messageRow);
+  });
   scrollChatHistoryToLatestMessage();
+};
+
+const handleRewindClicked = (rewindMessageIndex: number): void => {
+  dialogueChatController.rewindDialogueToMessageIndex(rewindMessageIndex);
+  sessionManagerService.truncateSessionToMessageCount(rewindMessageIndex + 1);
+  renderCorrectionPanel(sessionManagerService.currentSession.corrections);
+  persistCurrentSession();
+  renderSessionHistory();
+  setStatusText('Conversation rewound to the selected message');
 };
 
 const setStatusText = (statusText: string): void => {
@@ -427,8 +454,14 @@ styleElement.textContent = `
   #settings-row select { padding: 8px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 13px; color: #334155; }
   #chat-history { flex: 1 1 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; min-height: 0; padding: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; }
   .chat-bubble { padding: 10px 14px; border-radius: 12px; max-width: 80%; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }
-  .chat-bubble-user { align-self: flex-end; background: #dbeafe; }
-  .chat-bubble-tutor { align-self: flex-start; background: #f1f5f9; }
+  .chat-bubble-user { background: #dbeafe; }
+  .chat-bubble-tutor { background: #f1f5f9; }
+  .chat-message-row { display: flex; align-items: flex-end; gap: 6px; max-width: 100%; }
+  .chat-row-user { justify-content: flex-end; }
+  .chat-row-tutor { justify-content: flex-start; }
+  .rewind-button { width: 28px; height: 28px; border-radius: 50%; border: 1px solid #cbd5e1; background: #ffffff; color: #64748b; font-size: 15px; padding: 0; opacity: 0; transition: opacity 120ms linear; }
+  .chat-message-row:hover .rewind-button { opacity: 1; }
+  .rewind-button:hover { color: #dc2626; border-color: #dc2626; }
   #voice-level-bar { height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
   #voice-level-meter { height: 100%; width: 0%; background: #16a34a; transition: width 80ms linear; }
   #status-bar { color: #475569; font-size: 14px; margin: 0; display: flex; align-items: center; gap: 8px; }

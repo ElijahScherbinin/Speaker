@@ -147,6 +147,20 @@ export class DialogueChatController {
     this.onHistoryChanged(this.dialogueHistoryMessages);
   }
 
+  rewindDialogueToMessageIndex(rewindMessageIndex: number): void {
+    if (this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive) {
+      this.onStatusChanged('Skipped while tutor is answering');
+      return;
+    }
+    if (rewindMessageIndex < 0 || rewindMessageIndex >= this.dialogueHistoryMessages.length) {
+      return;
+    }
+    this.dialogueTurnStreamService.interruptStreaming();
+    this.audioQueuePlaybackService.clearQueuedChunks();
+    this.dialogueHistoryMessages = this.dialogueHistoryMessages.slice(0, rewindMessageIndex + 1);
+    this.onHistoryChanged(this.dialogueHistoryMessages);
+  }
+
   restoreDialogueHistory(restoredMessages: readonly Message[]): void {
     this.dialogueHistoryMessages = [...restoredMessages];
     this.onHistoryChanged(this.dialogueHistoryMessages);
