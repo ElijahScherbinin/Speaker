@@ -45,6 +45,7 @@ services:
     environment:
       - HF_HOME=/home/ubuntu/.cache/huggingface
       - WHISPER__MODEL=${WHISPER_MODEL:-Systran/faster-whisper-small}
+      - LOOPBACK_HOST_URL=http://speaches:8000
     restart: unless-stopped
 
   speaches-preload:
