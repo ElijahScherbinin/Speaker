@@ -197,18 +197,22 @@ button:disabled {
   cursor: default;
 }
 #record-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  font-size: 18px;
   padding: 0;
   background: #f1f5f9;
+  color: #334155;
 }
 #record-button:hover {
   background: #e2e8f0;
 }
 #record-button.recording-active {
   background: #dc2626;
+  color: #ffffff;
   animation: record-pulse 1.2s ease-in-out infinite;
 }
 #cancel-record-button {

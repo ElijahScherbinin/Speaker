@@ -105,7 +105,7 @@ const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
     correctionCategoryBadge.className = 'correction-category';
     correctionCategoryBadge.textContent = correctionCategoryLabels[correction.correctionCategory];
     const correctionFragmentLine = document.createElement('p');
-    correctionFragmentLine.textContent = `${correction.originalFragment} в†’ ${correction.correctedText}`;
+    correctionFragmentLine.textContent = `${correction.originalFragment} → ${correction.correctedText}`;
     const correctionExplanationLine = document.createElement('p');
     correctionExplanationLine.className = 'correction-explanation';
     correctionExplanationLine.textContent = correction.explanationText;
@@ -138,7 +138,7 @@ const refreshSessionHistory = async (): Promise<void> => {
     const sessionMessageCount = dialogueSession.messages.filter(
       (message) => message.role === DialogueRole.USER,
     ).length;
-    sessionOpenButton.textContent = `${sessionHistoryDate.toLocaleString()} вЂ” ${dialogueSession.tutorScenario.replaceAll('_', ' ')} вЂ” ${sessionMessageCount} replies, ${dialogueSession.corrections.length} corrections`;
+    sessionOpenButton.textContent = `${sessionHistoryDate.toLocaleString()} — ${dialogueSession.tutorScenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${dialogueSession.corrections.length} corrections`;
     sessionOpenButton.addEventListener('click', () => {
       void handleSessionHistoryItemClicked(dialogueSession.sessionId);
     });
@@ -266,7 +266,6 @@ const setStatusText = (statusText: string): void => {
 };
 
 const setRecordButtonLabel = (isRecordingActive: boolean): void => {
-  recordButton.textContent = 'рџЋ¤';
   recordButton.className = isRecordingActive ? 'recording-active' : '';
   cancelRecordButton.hidden = !isRecordingActive;
 };
