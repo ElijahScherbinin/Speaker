@@ -99,7 +99,7 @@ def compose_application() -> FastAPI:
             for origin in application_config.cors_allow_origins.split(",")
             if origin.strip()
         ],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
     application.include_router(health_controller.router)
