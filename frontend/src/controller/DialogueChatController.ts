@@ -35,6 +35,7 @@ export class DialogueChatController {
   private pendingSentenceSynthesisCount = 0;
   private readonly captureHandlers: SpeechCaptureHandlers;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
+  private onDialogueTurnCompleted: () => void = () => {};
   private onStatusChanged: (statusText: string) => void = () => {};
   private onTutorBusyChanged: (isTutorBusy: boolean) => void = () => {};
   private onVoiceLevelChanged: (voiceLevel: number) => void = () => {};
@@ -82,6 +83,10 @@ export class DialogueChatController {
 
   bindHistoryChanged(onHistoryChanged: (messages: readonly Message[]) => void): void {
     this.onHistoryChanged = onHistoryChanged;
+  }
+
+  bindDialogueTurnCompleted(onDialogueTurnCompleted: () => void): void {
+    this.onDialogueTurnCompleted = onDialogueTurnCompleted;
   }
 
   bindStatusChanged(onStatusChanged: (statusText: string) => void): void {
@@ -274,6 +279,7 @@ export class DialogueChatController {
     } finally {
       this.isTutorReplyPending = false;
       this.notifyTutorBusyState();
+      this.onDialogueTurnCompleted();
     }
   }
 

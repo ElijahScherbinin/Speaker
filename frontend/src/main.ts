@@ -236,8 +236,10 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
       const rewindButton = document.createElement('button');
       rewindButton.type = 'button';
       rewindButton.className = 'rewind-button';
-      rewindButton.textContent = 'вџІ';
       rewindButton.title = 'Edit this message: rewind here and put the text back into the input';
+      const rewindIcon = document.createElement('span');
+      rewindIcon.className = 'rewind-icon';
+      rewindButton.append(rewindIcon);
       rewindButton.addEventListener('click', () => {
         handleRewindClicked(messageIndex);
       });
@@ -301,6 +303,9 @@ dialogueChatController.bindHistoryChanged((messages) => {
 });
 dialogueChatController.bindStatusChanged(setStatusText);
 dialogueChatController.bindTutorBusyChanged(setTutorBusyUiState);
+dialogueChatController.bindDialogueTurnCompleted(() => {
+  void persistCurrentSession();
+});
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
 dialogueChatController.bindDraftTextChanged((draftText: string) => {
   messageInput.value = draftText;
@@ -337,7 +342,8 @@ messageInput.addEventListener('keydown', (keyboardEvent: KeyboardEvent) => {
 const handleMuteButtonClick = (): void => {
   const newIsMuted = !audioQueuePlaybackService.isMuted;
   audioQueuePlaybackService.setMuted(newIsMuted);
-  muteButton.textContent = newIsMuted ? 'Unmute' : 'Mute';
+  muteButton.className = newIsMuted ? 'muted' : '';
+  muteButton.setAttribute('aria-label', newIsMuted ? 'Unmute tutor speech' : 'Mute tutor speech');
   if (newIsMuted) {
     dialogueChatController.interruptTutorSpeech();
     setStatusText('Muted: tutor speech is off');

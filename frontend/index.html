@@ -26,14 +26,21 @@
               <select id="tutor-level"></select>
               <select id="tutor-scenario"></select>
               <select id="tutor-correction-mode"></select>
-              <button id="mute-button" type="button">Mute</button>
+              <button id="mute-button" type="button" aria-label="Mute tutor speech">
+                <span class="volume-on-icon"></span>
+                <span class="volume-off-icon"></span>
+              </button>
             </div>
             <div id="composer-actions-row">
-              <button id="cancel-record-button" type="button" hidden>✕</button>
+              <button id="cancel-record-button" type="button" hidden>
+                <span class="close-icon"></span>
+              </button>
               <button id="record-button" type="button" aria-label="Record speech">
                 <span class="mic-icon"></span>
               </button>
-              <button id="send-button" type="button" aria-label="Send message">↑</button>
+              <button id="send-button" type="button" aria-label="Send message">
+                <span class="arrow-up-icon"></span>
+              </button>
             </div>
           </div>
         </section>
