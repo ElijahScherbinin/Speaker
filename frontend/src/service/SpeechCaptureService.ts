@@ -7,10 +7,12 @@ import {
 } from '../utils/WavAudioUtils';
 
 const DEFAULT_MAX_UTTERANCE_DURATION_MS = 30000;
+const INTERIM_CHUNK_DURATION_MS = 2000;
 const WAV_MIME_TYPE = 'audio/wav';
 
 export interface SpeechCaptureHandlers {
   onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
+  onInterimUtteranceRecorded: (interimAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
   onUtteranceLimitReached: () => void;
   onPcmFrameRecorded: (frameSamples: Float32Array) => void;
@@ -23,6 +25,8 @@ export class SpeechCaptureService {
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private captureNode: AudioWorkletNode | null = null;
   private utteranceRecordedAudioFrames: Float32Array[] = [];
+  private interimRecordedAudioFrames: Float32Array[] = [];
+  private interimRecordedSampleCount = 0;
   private smoothedVoiceLevel = 0;
   private isRecordingActive = false;
   private isRecordingSessionStarted = false;
@@ -131,10 +135,25 @@ export class SpeechCaptureService {
       return;
     }
     this.utteranceRecordedAudioFrames.push(frameSamples);
+    this.interimRecordedAudioFrames.push(frameSamples);
+    this.interimRecordedSampleCount += frameSamples.length;
     this.captureHandlers.onPcmFrameRecorded(frameSamples);
+    if (this.hasReachedInterimChunkSampleLimit()) {
+      this.finalizeInterimChunk();
+    }
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
+    }
+  }
+
+  private finalizeInterimChunk(): void {
+    const interimAudioFrames = this.interimRecordedAudioFrames;
+    this.interimRecordedAudioFrames = [];
+    this.interimRecordedSampleCount = 0;
+    const interimAudioBlob = this.createRecordedAudioWavBlob(interimAudioFrames);
+    if (interimAudioBlob !== null && interimAudioBlob.size > 0 && this.captureHandlers !== null) {
+      this.captureHandlers.onInterimUtteranceRecorded(interimAudioBlob);
     }
   }
 
@@ -147,24 +166,39 @@ export class SpeechCaptureService {
       this.smoothedVoiceLevel = 0;
       const recordedAudioFrames = this.utteranceRecordedAudioFrames;
       this.utteranceRecordedAudioFrames = [];
-      if (recordedAudioFrames.length === 0 || this.audioContext === null) {
-        return;
-      }
-      const sourceSampleRate = this.audioContext.sampleRate;
-      const concatenatedSamples = concatenateAudioFrames(recordedAudioFrames);
-      const utteranceSamples = resampleAudioSamples(
-        concatenatedSamples,
-        sourceSampleRate,
-        UTTERANCE_SAMPLE_RATE,
-      );
-      const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
-      const utteranceAudioBlob = new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
-      if (utteranceAudioBlob.size > 0 && this.captureHandlers !== null) {
+      const utteranceAudioBlob = this.createRecordedAudioWavBlob(recordedAudioFrames);
+      if (
+        utteranceAudioBlob !== null &&
+        utteranceAudioBlob.size > 0 &&
+        this.captureHandlers !== null
+      ) {
         this.captureHandlers.onUtteranceRecorded(utteranceAudioBlob);
       }
     } finally {
       this.isFinalizationInFlight = false;
     }
+  }
+
+  private createRecordedAudioWavBlob(audioFrames: Float32Array[]): Blob | null {
+    if (audioFrames.length === 0 || this.audioContext === null) {
+      return null;
+    }
+    const concatenatedSamples = concatenateAudioFrames(audioFrames);
+    const utteranceSamples = resampleAudioSamples(
+      concatenatedSamples,
+      this.audioContext.sampleRate,
+      UTTERANCE_SAMPLE_RATE,
+    );
+    const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
+    return new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
+  }
+
+  private hasReachedInterimChunkSampleLimit(): boolean {
+    if (this.audioContext === null) {
+      return false;
+    }
+    const maxInterimSampleCount = (INTERIM_CHUNK_DURATION_MS / 1000) * this.audioContext.sampleRate;
+    return this.interimRecordedSampleCount >= maxInterimSampleCount;
   }
 
   private hasReachedUtteranceSampleLimit(): boolean {
@@ -203,5 +237,7 @@ export class SpeechCaptureService {
 
   private discardRecordedUtteranceFrames(): void {
     this.utteranceRecordedAudioFrames = [];
+    this.interimRecordedAudioFrames = [];
+    this.interimRecordedSampleCount = 0;
   }
 }
