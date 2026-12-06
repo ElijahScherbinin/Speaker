@@ -307,6 +307,9 @@ button:disabled {
   color: #ffffff;
   animation: record-pulse 1.2s ease-in-out infinite;
 }
+#cancel-record-button[hidden] {
+  display: none;
+}
 #cancel-record-button {
   display: inline-flex;
   align-items: center;
