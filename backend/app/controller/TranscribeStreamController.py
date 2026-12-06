@@ -11,6 +11,9 @@ from websockets.exceptions import ConnectionClosed
 from app.config.ApplicationConfig import ApplicationConfig
 
 WS_CLOSE_NORMAL = 1000
+REALTIME_VAD_THRESHOLD = 0.9
+REALTIME_VAD_PREFIX_PADDING_MS = 0
+REALTIME_VAD_SILENCE_DURATION_MS = 550
 
 
 class TranscribeStreamController:
@@ -27,7 +30,7 @@ class TranscribeStreamController:
         upstream_uri = self._build_upstream_uri()
         try:
             async with upstream_websocket_connect(upstream_uri) as upstream_socket:
-                await self._send_transcription_model_update(upstream_socket)
+                await self._send_realtime_session_update(upstream_socket)
                 await self._relay_both_directions(websocket, upstream_socket)
         except (TimeoutError, WebSocketDisconnect, ConnectionClosed, OSError):
             pass
@@ -35,14 +38,21 @@ class TranscribeStreamController:
             with contextlib.suppress(Exception):
                 await websocket.close()
 
-    async def _send_transcription_model_update(self, upstream_socket: ClientConnection) -> None:
+    async def _send_realtime_session_update(self, upstream_socket: ClientConnection) -> None:
         await asyncio.sleep(0.1)
         session_update_payload = {
             "type": "session.update",
             "session": {
                 "input_audio_transcription": {
                     "model": self._application_config.whisper_model,
-                }
+                },
+                "turn_detection": {
+                    "type": "server_vad",
+                    "threshold": REALTIME_VAD_THRESHOLD,
+                    "prefix_padding_ms": REALTIME_VAD_PREFIX_PADDING_MS,
+                    "silence_duration_ms": REALTIME_VAD_SILENCE_DURATION_MS,
+                    "create_response": False,
+                },
             },
         }
         await upstream_socket.send(json.dumps(session_update_payload))
