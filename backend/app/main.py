@@ -19,6 +19,7 @@ from app.repository.SpeechTranscriptionRepository import SpeechTranscriptionRepo
 from app.service.CorrectionAnalysisService import CorrectionAnalysisService
 from app.service.DialogueTurnService import DialogueTurnService
 from app.service.HealthService import HealthService
+from app.service.SessionService import SessionService
 from app.service.TranscriptionLanguageService import TranscriptionLanguageService
 from app.service.TutorPromptService import TutorPromptService
 
@@ -65,7 +66,7 @@ def compose_application() -> FastAPI:
     correction_controller = CorrectionController(correction_analysis_service)
     health_controller = HealthController(health_service)
     session_controller = SessionController(
-        SessionRepository(application_config.sessions_database_file_path)
+        SessionService(SessionRepository(application_config.sessions_database_file_path))
     )
     dialogue_controller = DialogueController(
         dialogue_turn_service=dialogue_turn_service,

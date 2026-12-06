@@ -4,14 +4,16 @@ from app.dto.SessionStorageDtos import (
     SessionListResponseDto,
     StoredDialogueSessionDto,
 )
-from app.repository.SessionRepository import SessionRepository
+from app.mapper.StoredDialogueSessionMapper import StoredDialogueSessionMapper
+from app.service.SessionService import SessionService, UnknownSessionError
 
 UNKNOWN_SESSION_STATUS = 404
 
 
 class SessionController:
-    def __init__(self, session_repository: SessionRepository) -> None:
-        self._session_repository = session_repository
+    def __init__(self, session_service: SessionService) -> None:
+        self._session_service = session_service
+        self._stored_session_mapper = StoredDialogueSessionMapper()
         self.router = APIRouter(prefix="/api/sessions", tags=["sessions"])
         self.router.add_api_route(
             path="",
@@ -35,20 +37,26 @@ class SessionController:
         )
 
     async def collect_session_history(self) -> SessionListResponseDto:
-        return SessionListResponseDto(sessions=self._session_repository.load_session_history())
+        stored_sessions = self._session_service.collect_session_history()
+        return SessionListResponseDto(
+            sessions=[
+                self._stored_session_mapper.to_dto(stored_session)
+                for stored_session in stored_sessions
+            ]
+        )
 
     async def save_session(
         self, stored_session_dto: StoredDialogueSessionDto
     ) -> StoredDialogueSessionDto:
-        self._session_repository.save_session(stored_session_dto)
-        return stored_session_dto
+        stored_session = self._stored_session_mapper.to_domain(stored_session_dto)
+        self._session_service.save_session(stored_session)
+        return self._stored_session_mapper.to_dto(stored_session)
 
     async def delete_session(self, session_id: str) -> dict[str, str]:
-        existing_session_ids = [
-            stored_session_dto.session_id
-            for stored_session_dto in self._session_repository.load_session_history()
-        ]
-        if session_id not in existing_session_ids:
-            raise HTTPException(status_code=UNKNOWN_SESSION_STATUS, detail="Session not found")
-        self._session_repository.delete_session(session_id)
+        try:
+            self._session_service.delete_session(session_id)
+        except UnknownSessionError as unknown_session_error:
+            raise HTTPException(
+                status_code=UNKNOWN_SESSION_STATUS, detail=str(unknown_session_error)
+            ) from unknown_session_error
         return {"deleted": session_id}

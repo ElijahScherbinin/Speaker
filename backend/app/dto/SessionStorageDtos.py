@@ -1,5 +1,14 @@
 from pydantic import BaseModel, Field
 
+from app.dto.MessageDto import MessageDto
+
+__all__ = [
+    "MessageDto",
+    "SessionListResponseDto",
+    "StoredCorrectionDto",
+    "StoredDialogueSessionDto",
+]
+
 MAX_MESSAGE_TEXT_LENGTH = 4000
 MAX_CORRECTION_FRAGMENT_LENGTH = 1000
 
@@ -9,11 +18,6 @@ class StoredCorrectionDto(BaseModel):
     corrected_text: str = Field(max_length=MAX_CORRECTION_FRAGMENT_LENGTH)
     explanation_text: str = Field(max_length=MAX_CORRECTION_FRAGMENT_LENGTH)
     correction_category: str = Field(max_length=50)
-
-
-class MessageDto(BaseModel):
-    role: str = Field(max_length=20)
-    text: str = Field(max_length=MAX_MESSAGE_TEXT_LENGTH)
 
 
 class StoredDialogueSessionDto(BaseModel):
