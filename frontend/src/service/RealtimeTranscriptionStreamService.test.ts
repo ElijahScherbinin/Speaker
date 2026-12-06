@@ -40,7 +40,7 @@ describe('RealtimeTranscriptionStreamService.appendRecordedFrame', () => {
     FakeRealtimeWebSocket.lastCreatedSocket = null;
   });
 
-  it('resamples a 48 kHz frame to 16 kHz before appending pcm16 bytes', async () => {
+  it('resamples a 48 kHz frame to 24 kHz before appending pcm16 bytes', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('WebSocket', FakeRealtimeWebSocket);
     const streamService = new RealtimeTranscriptionStreamService();
@@ -61,6 +61,6 @@ describe('RealtimeTranscriptionStreamService.appendRecordedFrame', () => {
     const pcmByteValues = Array.from(atob(appendPayload.audio)).map((character) =>
       character.charCodeAt(0),
     );
-    expect(pcmByteValues).toEqual([255, 127, 255, 127]);
+    expect(pcmByteValues).toEqual([255, 127, 255, 127, 255, 127]);
   });
 });
