@@ -207,6 +207,20 @@ button:disabled {
   background: #f1f5f9;
   color: #334155;
 }
+.mic-icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask-image: url('../assets/mic-icon.svg');
+  mask-image: url('../assets/mic-icon.svg');
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
 #record-button:hover {
   background: #e2e8f0;
 }
