@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 from urllib.parse import quote
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -26,12 +27,25 @@ class TranscribeStreamController:
         upstream_uri = self._build_upstream_uri()
         try:
             async with upstream_websocket_connect(upstream_uri) as upstream_socket:
+                await self._send_transcription_model_update(upstream_socket)
                 await self._relay_both_directions(websocket, upstream_socket)
-        except (WebSocketDisconnect, ConnectionClosed, asyncio.TimeoutError, OSError):
+        except (TimeoutError, WebSocketDisconnect, ConnectionClosed, OSError):
             pass
         finally:
             with contextlib.suppress(Exception):
                 await websocket.close()
+
+    async def _send_transcription_model_update(self, upstream_socket: ClientConnection) -> None:
+        await asyncio.sleep(0.1)
+        session_update_payload = {
+            "type": "session.update",
+            "session": {
+                "input_audio_transcription": {
+                    "model": self._application_config.whisper_model,
+                }
+            },
+        }
+        await upstream_socket.send(json.dumps(session_update_payload))
 
     def _build_upstream_uri(self) -> str:
         speaches_ws_base_url = self._application_config.speaches_base_url.replace(

@@ -6,7 +6,6 @@ from app.mapper.CorrectionMapper import CorrectionMapper
 from app.mapper.MessageMapper import MessageMapper
 from app.model.Correction import Correction
 from app.model.CorrectionCategory import CorrectionCategory
-from app.model.Message import Message
 from app.model.SessionIdentity import SessionIdentity
 from app.model.StoredDialogueSession import StoredDialogueSession
 from app.model.TutorLevel import TutorLevel

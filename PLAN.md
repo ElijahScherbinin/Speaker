@@ -78,7 +78,7 @@ Speaches (Docker :9828) — faster-whisper STT + Kokoro TTS, кэш моделе
 | Среда развёртывания | WSL2 Ubuntu 26.04 (Docker Engine 29 + Compose 2.40 внутри WSL) |
 
 Модели по умолчанию:
-- STT: `Systran/faster-whisper-small.en` (int8) — CPU-совместимо, точность достаточна;
+- STT: `Systran/faster-whisper-small` (int8) — CPU-совместимо, точность достаточна;
 - TTS: `hexgrad/Kokoro-82M`, голос `af_heart`;
 - LLM: любая instruct-модель 7–8B Q4_K_M с хорошим английским.
 
