@@ -11,6 +11,7 @@ import { RemoteSessionStorageService } from './repository/RemoteSessionStorageSe
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
+import { RealtimeTranscriptionStreamService } from './service/RealtimeTranscriptionStreamService';
 import { SessionHistoryService } from './service/SessionHistoryService';
 import { SessionManagerService } from './service/SessionManagerService';
 import { SpeechCaptureService } from './service/SpeechCaptureService';
@@ -21,6 +22,7 @@ const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
 const audioQueuePlaybackService = new AudioQueuePlaybackService();
 const dialogueTurnStreamService = new DialogueTurnStreamService();
 const speechCaptureService = new SpeechCaptureService();
+const realtimeTranscriptionStreamService = new RealtimeTranscriptionStreamService();
 const sessionManagerService = new SessionManagerService();
 const localSessionStorageService = new LocalSessionStorageService(window.localStorage);
 const remoteSessionStorageService = new RemoteSessionStorageService(apiBaseUrl);
@@ -30,6 +32,7 @@ const dialogueChatController = new DialogueChatController(
   audioQueuePlaybackService,
   dialogueTurnStreamService,
   speechCaptureService,
+  realtimeTranscriptionStreamService,
   apiBaseUrl,
 );
 

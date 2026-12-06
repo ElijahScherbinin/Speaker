@@ -11,6 +11,7 @@ import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
 import { SpeechCaptureService, type SpeechCaptureHandlers } from '../service/SpeechCaptureService';
+import { RealtimeTranscriptionStreamService } from '../service/RealtimeTranscriptionStreamService';
 
 export interface RewindResult {
   isRewound: boolean;
@@ -22,6 +23,7 @@ export class DialogueChatController {
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
   private readonly dialogueTurnStreamService: DialogueTurnStreamService;
   private readonly speechCaptureService: SpeechCaptureService;
+  private readonly realtimeTranscriptionStreamService: RealtimeTranscriptionStreamService;
   private readonly messageMapper: MessageMapper;
   private readonly correctionMapper: CorrectionMapper;
   private dialogueHistoryMessages: Message[] = [];
@@ -45,12 +47,14 @@ export class DialogueChatController {
     audioQueuePlaybackService: AudioQueuePlaybackService,
     dialogueTurnStreamService: DialogueTurnStreamService,
     speechCaptureService: SpeechCaptureService,
+    realtimeTranscriptionStreamService: RealtimeTranscriptionStreamService,
     apiBaseUrl: string,
   ) {
     this.speakerApiClient = speakerApiClient;
     this.audioQueuePlaybackService = audioQueuePlaybackService;
     this.dialogueTurnStreamService = dialogueTurnStreamService;
     this.speechCaptureService = speechCaptureService;
+    this.realtimeTranscriptionStreamService = realtimeTranscriptionStreamService;
     this.messageMapper = new MessageMapper();
     this.correctionMapper = new CorrectionMapper();
     this.apiBaseUrl = apiBaseUrl;
@@ -63,6 +67,9 @@ export class DialogueChatController {
       },
       onUtteranceLimitReached: () => {
         this.onStatusChanged('Utterance limit reached (30s)');
+      },
+      onPcmFrameRecorded: (frameSamples: Float32Array) => {
+        this.realtimeTranscriptionStreamService.appendRecordedFrame(frameSamples);
       },
     };
     this.audioQueuePlaybackService.bindQueueDrained(() => {
@@ -122,15 +129,26 @@ export class DialogueChatController {
     }
     try {
       if (this.speechCaptureService.isRecording) {
-        await this.speechCaptureService.stopUtteranceRecording();
-        this.onRecordingStateChanged(false);
+        await this.finishRecordingWithStreamTranscript();
         return;
       }
       await this.speechCaptureService.startRecordingSession();
+      await this.realtimeTranscriptionStreamService.startStream(this.apiBaseUrl, {
+        onPartialTranscript: (partialTranscriptText: string) => {
+          this.onDraftTextChanged(partialTranscriptText);
+        },
+        onFinalTranscript: (finalTranscriptText: string) => {
+          this.onDraftTextChanged(finalTranscriptText);
+          this.onStatusChanged('Live transcription updated');
+        },
+        onStreamError: (streamError: Error) => {
+          this.onStatusChanged(`Error: ${streamError.message}`);
+        },
+      });
       this.speechCaptureService.bindCaptureHandlers(this.captureHandlers);
       this.speechCaptureService.startUtteranceRecording();
       this.onRecordingStateChanged(true);
-      this.onStatusChanged('Recording... press Record again to finish');
+      this.onStatusChanged('Recording... press the microphone again to finish');
     } catch (captureError: unknown) {
       this.onStatusChanged(
         `Error: ${captureError instanceof Error ? captureError.message : captureError}`,
@@ -138,8 +156,23 @@ export class DialogueChatController {
     }
   }
 
+  private async finishRecordingWithStreamTranscript(): Promise<void> {
+    this.speechCaptureService.stopUtteranceRecording();
+    this.onRecordingStateChanged(false);
+    await this.speechCaptureService.stopRecordingSession();
+    await this.realtimeTranscriptionStreamService.stopStream();
+    const streamTranscriptText = this.realtimeTranscriptionStreamService.lastFinalTranscript;
+    if (streamTranscriptText.trim().length > 0) {
+      this.onDraftTextChanged(streamTranscriptText.trim());
+      this.onStatusChanged('Ready');
+      return;
+    }
+    this.onStatusChanged('Transcribing...');
+  }
+
   handleCancelRecordingClicked(): void {
     this.speechCaptureService.cancelUtteranceRecording();
+    void this.realtimeTranscriptionStreamService.stopStream();
     this.onRecordingStateChanged(false);
     this.onStatusChanged('Recording cancelled');
   }
@@ -208,6 +241,9 @@ export class DialogueChatController {
 
   private async handleRecordedUtterance(utteranceAudioBlob: Blob): Promise<void> {
     this.onRecordingStateChanged(false);
+    if (this.realtimeTranscriptionStreamService.lastFinalTranscript.trim().length > 0) {
+      return;
+    }
     await this.transcribeRecordedUtteranceAudio(utteranceAudioBlob);
   }
 

@@ -13,6 +13,7 @@ export interface SpeechCaptureHandlers {
   onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
   onUtteranceLimitReached: () => void;
+  onPcmFrameRecorded: (frameSamples: Float32Array) => void;
 }
 
 export class SpeechCaptureService {
@@ -126,6 +127,7 @@ export class SpeechCaptureService {
       return;
     }
     this.utteranceRecordedAudioFrames.push(frameSamples);
+    this.captureHandlers.onPcmFrameRecorded(frameSamples);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
