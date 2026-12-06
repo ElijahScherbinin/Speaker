@@ -4,9 +4,46 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Speaker</title>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+    <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app">
+      <div id="chat-column">
+        <div id="chat-history"></div>
+        <div id="voice-level-bar"><div id="voice-level-meter"></div></div>
+        <p id="status-bar">
+          <span id="status-indicator"></span><span id="status-text">Ready</span>
+        </p>
+        <section id="composer">
+          <textarea
+            id="message-input"
+            rows="4"
+            placeholder="Type a message or record your speech..."
+          ></textarea>
+          <div id="composer-bottom-row">
+            <div id="settings-row">
+              <select id="tutor-level"></select>
+              <select id="tutor-scenario"></select>
+              <select id="tutor-correction-mode"></select>
+              <button id="mute-button" type="button">Mute</button>
+            </div>
+            <div id="composer-actions-row">
+              <button id="cancel-record-button" type="button" hidden>✕</button>
+              <button id="record-button" type="button" aria-label="Record speech">🎤</button>
+              <button id="send-button" type="button" aria-label="Send message">↑</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div id="side-panel">
+        <div id="correction-panel"></div>
+        <section id="session-controls">
+          <h3>Sessions</h3>
+          <button id="new-session-button" type="button">New session</button>
+          <div id="session-history"></div>
+        </section>
+      </div>
+    </div>
   </body>
 </html>
