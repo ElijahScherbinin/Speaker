@@ -103,6 +103,7 @@ def compose_application() -> FastAPI:
         allow_headers=["Content-Type"],
     )
     application.include_router(health_controller.router)
+    application.include_router(health_controller.legacy_router)
     application.include_router(dialogue_controller.router)
     application.include_router(tutor_scenario_controller.router)
     application.include_router(correction_controller.router)

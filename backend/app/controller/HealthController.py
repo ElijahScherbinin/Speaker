@@ -15,6 +15,14 @@ class HealthController:
             response_model=HealthReportDto,
             summary="Returns readiness of LM Studio and Speaches",
         )
+        self.legacy_router = APIRouter(tags=["health"])
+        self.legacy_router.add_api_route(
+            path="/health",
+            endpoint=self.read_health_report,
+            methods=["GET"],
+            response_model=HealthReportDto,
+            include_in_schema=False,
+        )
 
     async def read_health_report(self) -> HealthReportDto:
         return await self._health_service.collect_health_report()
