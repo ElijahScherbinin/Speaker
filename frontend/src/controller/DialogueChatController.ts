@@ -63,9 +63,6 @@ export class DialogueChatController {
     this.correctionMapper = new CorrectionMapper();
     this.apiBaseUrl = apiBaseUrl;
     this.captureHandlers = {
-      onUtteranceRecorded: (utteranceAudioBlob: Blob) => {
-        void this.handleRecordedUtterance(utteranceAudioBlob);
-      },
       onInterimUtteranceRecorded: (interimAudioBlob: Blob) => {
         this.pendingInterimAudioBlobs.push(interimAudioBlob);
         void this.drainInterimTranscriptionQueue();
@@ -182,14 +179,13 @@ export class DialogueChatController {
     const streamTranscriptText = this.realtimeTranscriptionStreamService.lastFinalTranscript;
     if (streamTranscriptText.trim().length > 0) {
       this.onDraftTextChanged(streamTranscriptText.trim());
-      this.onStatusChanged('Ready');
-      return;
     }
-    this.onStatusChanged('Transcribing...');
+    this.onStatusChanged('Ready');
   }
 
   handleCancelRecordingClicked(): void {
     this.resetInterimTranscriptionState();
+    this.onDraftTextChanged('');
     this.speechCaptureService.cancelUtteranceRecording();
     void this.realtimeTranscriptionStreamService.stopStream();
     this.onRecordingStateChanged(false);
@@ -292,30 +288,6 @@ export class DialogueChatController {
     this.pendingInterimAudioBlobs = [];
     this.interimTranscriptTexts = [];
     this.isInterimTranscriptionInFlight = false;
-  }
-
-  private async handleRecordedUtterance(utteranceAudioBlob: Blob): Promise<void> {
-    this.onRecordingStateChanged(false);
-    if (this.realtimeTranscriptionStreamService.lastFinalTranscript.trim().length > 0) {
-      return;
-    }
-    await this.transcribeRecordedUtteranceAudio(utteranceAudioBlob);
-  }
-
-  private async transcribeRecordedUtteranceAudio(utteranceAudioBlob: Blob): Promise<void> {
-    try {
-      this.onStatusChanged('Transcribing...');
-      const transcriptionResponseDto: TranscriptionResponseDto =
-        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.wav');
-      this.onDraftTextChanged(transcriptionResponseDto.transcribed_text);
-      this.onStatusChanged('Ready');
-    } catch (transcriptionError: unknown) {
-      this.onStatusChanged(
-        `Error: ${
-          transcriptionError instanceof Error ? transcriptionError.message : transcriptionError
-        }`,
-      );
-    }
   }
 
   private async submitUserUtteranceText(userText: string): Promise<void> {
