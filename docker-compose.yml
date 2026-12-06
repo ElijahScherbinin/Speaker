@@ -4,6 +4,8 @@ services:
     container_name: speaker-backend
     ports:
       - "8000:8000"
+    volumes:
+      - sessions-data:/data
     environment:
       - LMSTUDIO_BASE_URL=${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
       - SPEACHES_BASE_URL=http://speaches:8000/v1
@@ -61,3 +63,4 @@ services:
 
 volumes:
   hf-hub-cache:
+  sessions-data:
