@@ -46,6 +46,7 @@ services:
       - HF_HOME=/home/ubuntu/.cache/huggingface
       - WHISPER__MODEL=${WHISPER_MODEL:-Systran/faster-whisper-small}
       - LOOPBACK_HOST_URL=http://speaches:8000
+      - 'UNSTABLE_ORT_OPTS__EXCLUDE_PROVIDERS=["CUDAExecutionProvider","TensorrtExecutionProvider"]'
     restart: unless-stopped
 
   speaches-preload:
