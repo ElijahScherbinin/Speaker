@@ -1,15 +1,17 @@
 import { DialogueChatController } from './controller/DialogueChatController';
-import { DialogueSessionMapper } from './mapper/DialogueSessionMapper';
 import { CorrectionCategory } from './model/CorrectionCategory';
 import { type Correction } from './model/Correction';
 import { DialogueRole } from './model/DialogueRole';
+import { type DialogueSession } from './model/DialogueSession';
 import { TutorCorrectionMode } from './model/TutorCorrectionMode';
 import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
 import { LocalSessionStorageService } from './repository/LocalSessionStorageService';
+import { RemoteSessionStorageService } from './repository/RemoteSessionStorageService';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
+import { SessionHistoryService } from './service/SessionHistoryService';
 import { SessionManagerService } from './service/SessionManagerService';
 import { SpeechCaptureService } from './service/SpeechCaptureService';
 import { resolveStatusVisualState } from './utils/StatusStateUtils';
@@ -21,7 +23,8 @@ const dialogueTurnStreamService = new DialogueTurnStreamService();
 const speechCaptureService = new SpeechCaptureService();
 const sessionManagerService = new SessionManagerService();
 const localSessionStorageService = new LocalSessionStorageService(window.localStorage);
-const dialogueSessionMapper = new DialogueSessionMapper();
+const remoteSessionStorageService = new RemoteSessionStorageService(apiBaseUrl);
+const sessionHistoryService = new SessionHistoryService(remoteSessionStorageService);
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
   audioQueuePlaybackService,
@@ -88,19 +91,19 @@ const recordButton = document.createElement('button');
 recordButton.id = 'record-button';
 recordButton.className = 'icon-button';
 recordButton.setAttribute('aria-label', 'Record speech');
-recordButton.textContent = '🎤';
+recordButton.textContent = 'рџЋ¤';
 
 const cancelRecordButton = document.createElement('button');
 cancelRecordButton.id = 'cancel-record-button';
 cancelRecordButton.setAttribute('aria-label', 'Cancel recording');
 cancelRecordButton.title = 'Cancel recording';
-cancelRecordButton.textContent = '✕';
+cancelRecordButton.textContent = 'вњ•';
 cancelRecordButton.hidden = true;
 
 const sendButton = document.createElement('button');
 sendButton.id = 'send-button';
 sendButton.setAttribute('aria-label', 'Send message');
-sendButton.textContent = '↑';
+sendButton.textContent = 'в†‘';
 
 const muteButton = document.createElement('button');
 muteButton.id = 'mute-button';
@@ -176,7 +179,7 @@ const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
     correctionCategoryBadge.className = 'correction-category';
     correctionCategoryBadge.textContent = correctionCategoryLabels[correction.correctionCategory];
     const correctionFragmentLine = document.createElement('p');
-    correctionFragmentLine.textContent = `${correction.originalFragment} → ${correction.correctedText}`;
+    correctionFragmentLine.textContent = `${correction.originalFragment} в†’ ${correction.correctedText}`;
     const correctionExplanationLine = document.createElement('p');
     correctionExplanationLine.className = 'correction-explanation';
     correctionExplanationLine.textContent = correction.explanationText;
@@ -189,22 +192,29 @@ const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
   }
 };
 
-const renderSessionHistory = (): void => {
+const refreshSessionHistory = async (): Promise<void> => {
+  const dialogueSessions = await sessionHistoryService
+    .collectSessionHistory()
+    .catch((historyError: unknown) => {
+      setStatusText(
+        `Error: ${historyError instanceof Error ? historyError.message : historyError}`,
+      );
+      return [] as DialogueSession[];
+    });
   sessionHistoryElement.replaceChildren();
-  const storedSessionDtos = localSessionStorageService.loadSessionHistory();
-  for (const storedSessionDto of storedSessionDtos) {
+  for (const dialogueSession of dialogueSessions) {
     const sessionHistoryItem = document.createElement('div');
     sessionHistoryItem.className = 'session-history-item';
     const sessionOpenButton = document.createElement('button');
     sessionOpenButton.type = 'button';
     sessionOpenButton.className = 'session-open-button';
-    const sessionHistoryDate = new Date(storedSessionDto.started_at_iso);
-    const sessionMessageCount = storedSessionDto.messages.filter(
-      (messageDto) => messageDto.role === DialogueRole.USER,
+    const sessionHistoryDate = new Date(dialogueSession.startedAtIso);
+    const sessionMessageCount = dialogueSession.messages.filter(
+      (message) => message.role === DialogueRole.USER,
     ).length;
-    sessionOpenButton.textContent = `${sessionHistoryDate.toLocaleString()} — ${storedSessionDto.tutor_scenario.replaceAll('_', ' ')} — ${sessionMessageCount} replies, ${storedSessionDto.corrections.length} corrections`;
+    sessionOpenButton.textContent = `${sessionHistoryDate.toLocaleString()} вЂ” ${dialogueSession.tutorScenario.replaceAll('_', ' ')} вЂ” ${sessionMessageCount} replies, ${dialogueSession.corrections.length} corrections`;
     sessionOpenButton.addEventListener('click', () => {
-      void handleSessionHistoryItemClicked(storedSessionDto.session_id);
+      void handleSessionHistoryItemClicked(dialogueSession.sessionId);
     });
     const sessionDeleteButton = document.createElement('button');
     sessionDeleteButton.type = 'button';
@@ -213,18 +223,18 @@ const renderSessionHistory = (): void => {
     sessionDeleteButton.setAttribute('aria-label', 'Delete session');
     sessionDeleteButton.addEventListener('click', (clickEvent: MouseEvent) => {
       clickEvent.stopPropagation();
-      handleSessionHistoryItemDeleted(storedSessionDto.session_id);
+      void handleSessionHistoryItemDeleted(dialogueSession.sessionId);
     });
     sessionHistoryItem.append(sessionOpenButton, sessionDeleteButton);
     sessionHistoryElement.append(sessionHistoryItem);
   }
 };
 
-const handleSessionHistoryItemDeleted = (deletedSessionId: string): void => {
+const handleSessionHistoryItemDeleted = async (deletedSessionId: string): Promise<void> => {
   const isActiveSessionDeleted =
     sessionManagerService.currentSession.sessionId === deletedSessionId &&
     sessionManagerService.currentSession.messages.length > 0;
-  localSessionStorageService.removeSessionFromHistory(deletedSessionId);
+  await sessionHistoryService.discardSession(deletedSessionId);
   if (isActiveSessionDeleted) {
     dialogueChatController.clearDialogueHistory();
     sessionManagerService.startNewSession(
@@ -235,7 +245,7 @@ const handleSessionHistoryItemDeleted = (deletedSessionId: string): void => {
     renderCorrectionPanel([]);
     setStatusText('Session deleted');
   }
-  renderSessionHistory();
+  await refreshSessionHistory();
 };
 
 const handleSessionHistoryItemClicked = async (clickedSessionId: string): Promise<void> => {
@@ -244,16 +254,12 @@ const handleSessionHistoryItemClicked = async (clickedSessionId: string): Promis
     return;
   }
   if (sessionManagerService.currentSession.messages.length > 0) {
-    persistCurrentSession();
+    await persistCurrentSession();
   }
-  const clickedSessionDto = localSessionStorageService
-    .loadSessionHistory()
-    .find((storedSessionDto) => storedSessionDto.session_id === clickedSessionId);
-  if (clickedSessionDto === undefined) {
-    return;
-  }
-  const clickedSession = dialogueSessionMapper.toDomain(clickedSessionDto);
-  if (clickedSession === null || clickedSession.messages.length === 0) {
+  const clickedSession = (await sessionHistoryService.collectSessionHistory()).find(
+    (dialogueSession) => dialogueSession.sessionId === clickedSessionId,
+  );
+  if (clickedSession === undefined || clickedSession.messages.length === 0) {
     return;
   }
   sessionManagerService.restoreSession(clickedSession);
@@ -264,20 +270,18 @@ const handleSessionHistoryItemClicked = async (clickedSessionId: string): Promis
   scenarioSelect.value = clickedSession.tutorScenario;
   dialogueChatController.setTutorLevel(clickedSession.tutorLevel);
   dialogueChatController.setTutorScenario(clickedSession.tutorScenario);
-  setStatusText(
-    `Session from ${new Date(clickedSessionDto.started_at_iso).toLocaleString()} restored`,
-  );
+  setStatusText(`Session from ${new Date(clickedSession.startedAtIso).toLocaleString()} restored`);
 };
 
-const persistCurrentSession = (): void => {
+const persistCurrentSession = async (): Promise<void> => {
   const currentSession = sessionManagerService.currentSession;
   if (currentSession.messages.length === 0) {
     return;
   }
-  localSessionStorageService.saveSessionIntoHistory(
-    dialogueSessionMapper.toStoredDto(currentSession),
-  );
-  renderSessionHistory();
+  await sessionHistoryService.persistSession(currentSession).catch((persistError: unknown) => {
+    setStatusText(`Error: ${persistError instanceof Error ? persistError.message : persistError}`);
+  });
+  await refreshSessionHistory();
 };
 
 const scrollChatHistoryToLatestMessage = (): void => {
@@ -306,7 +310,7 @@ const renderChatHistory = (messages: readonly { role: string; text: string }[]):
       const rewindButton = document.createElement('button');
       rewindButton.type = 'button';
       rewindButton.className = 'rewind-button';
-      rewindButton.textContent = '⟲';
+      rewindButton.textContent = 'вџІ';
       rewindButton.title = 'Edit this message: rewind here and put the text back into the input';
       rewindButton.addEventListener('click', () => {
         handleRewindClicked(messageIndex);
@@ -323,8 +327,8 @@ const handleRewindClicked = (rewindMessageIndex: number): void => {
   if (!rewindResult.isRewound || rewindResult.removedMessage === null) {
     return;
   }
-  persistCurrentSession();
-  renderSessionHistory();
+  void persistCurrentSession();
+  void refreshSessionHistory();
   messageInput.value = rewindResult.removedMessage.text;
   messageInput.focus();
   setStatusText('Conversation rewound. Edit the message and send it again');
@@ -338,7 +342,7 @@ const setStatusText = (statusText: string): void => {
 };
 
 const setRecordButtonLabel = (isRecordingActive: boolean): void => {
-  recordButton.textContent = '🎤';
+  recordButton.textContent = 'рџЋ¤';
   recordButton.className = isRecordingActive ? 'recording-active' : '';
   cancelRecordButton.hidden = !isRecordingActive;
 };
@@ -383,7 +387,7 @@ dialogueChatController.bindRecordingStateChanged(setRecordButtonLabel);
 dialogueChatController.bindCorrectionsAnalyzed((corrections) => {
   sessionManagerService.appendCorrections(corrections);
   renderCorrectionPanel(sessionManagerService.currentSession.corrections);
-  persistCurrentSession();
+  void persistCurrentSession();
 });
 
 const handleRecordButtonClick = (): void => {
@@ -424,7 +428,7 @@ muteButton.addEventListener('click', () => {
 });
 
 newSessionButton.addEventListener('click', () => {
-  persistCurrentSession();
+  void persistCurrentSession();
   dialogueChatController.clearDialogueHistory();
   sessionManagerService.startNewSession(
     levelSelect.value as TutorLevel,
@@ -432,7 +436,7 @@ newSessionButton.addEventListener('click', () => {
   );
   renderChatHistory([]);
   renderCorrectionPanel([]);
-  renderSessionHistory();
+  void refreshSessionHistory();
   setStatusText('Session saved. New session started');
 });
 
@@ -449,17 +453,24 @@ correctionModeSelect.addEventListener('change', () => {
 });
 
 window.addEventListener('pagehide', () => {
-  persistCurrentSession();
+  void persistCurrentSession();
 });
 
-const restoreLatestSession = (): void => {
-  const storedSessionDtos = localSessionStorageService.loadSessionHistory();
-  const latestStoredSessionDto = storedSessionDtos[0];
-  if (latestStoredSessionDto === undefined) {
+const migrateLocalStorageSessionsToServer = async (): Promise<void> => {
+  const localStoredSessionDtos = localSessionStorageService.loadSessionHistory();
+  if (localStoredSessionDtos.length === 0) {
     return;
   }
-  const restoredSession = dialogueSessionMapper.toDomain(latestStoredSessionDto);
-  if (restoredSession === null || restoredSession.messages.length === 0) {
+  await sessionHistoryService.migrateLocalStorageSessions(localStoredSessionDtos);
+  localSessionStorageService.clearSessionHistory();
+  setStatusText('Local sessions migrated to the server');
+};
+
+const restoreLatestSession = async (): Promise<void> => {
+  await migrateLocalStorageSessionsToServer();
+  const restoredSession = (await sessionHistoryService.collectSessionHistory())[0];
+  if (restoredSession === undefined || restoredSession.messages.length === 0) {
+    await refreshSessionHistory();
     return;
   }
   sessionManagerService.restoreSession(restoredSession);
@@ -470,10 +481,10 @@ const restoreLatestSession = (): void => {
   dialogueChatController.setTutorLevel(restoredSession.tutorLevel);
   dialogueChatController.setTutorScenario(restoredSession.tutorScenario);
   setStatusText('Previous session restored');
+  await refreshSessionHistory();
 };
 
-restoreLatestSession();
-renderSessionHistory();
+void restoreLatestSession();
 
 const styleElement = document.createElement('style');
 styleElement.textContent = `
