@@ -54,14 +54,14 @@ export function extractTranscribedText(realtimeEventPayload: string): string | n
 }
 
 export function convertFloatFramesToPcmBytes(frameSamples: Float32Array): Uint8Array {
-  const pcmBytes = new Uint8Array(frameSamples.length * 2);
+  const pcmBytes = new Uint8Array(frameSamples.length * PCM_BYTES_PER_SAMPLE);
   const pcmView = new DataView(pcmBytes.buffer);
   for (let sampleIndex = 0; sampleIndex < frameSamples.length; sampleIndex += 1) {
     const clampedSample = Math.max(-1, Math.min(1, frameSamples[sampleIndex] ?? 0));
     const scaledSample = Math.round(
       clampedSample < 0 ? clampedSample * 32768 : clampedSample * 32767,
     );
-    pcmView.setInt16(sampleIndex * 2, scaledSample, true);
+    pcmView.setInt16(sampleIndex * PCM_BYTES_PER_SAMPLE, scaledSample, true);
   }
   return pcmBytes;
 }

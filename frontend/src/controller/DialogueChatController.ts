@@ -70,7 +70,10 @@ export class DialogueChatController {
         this.onStatusChanged('Utterance limit reached (30s)');
       },
       onPcmFrameRecorded: (frameSamples: Float32Array) => {
-        this.realtimeTranscriptionStreamService.appendRecordedFrame(frameSamples);
+        this.realtimeTranscriptionStreamService.appendRecordedFrame(
+          frameSamples,
+          this.speechCaptureService.sourceSampleRate,
+        );
       },
     };
     this.audioQueuePlaybackService.bindQueueDrained(() => {

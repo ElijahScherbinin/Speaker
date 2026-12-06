@@ -46,6 +46,10 @@ export class SpeechCaptureService {
     return this.smoothedVoiceLevel;
   }
 
+  get sourceSampleRate(): number {
+    return this.audioContext?.sampleRate ?? UTTERANCE_SAMPLE_RATE;
+  }
+
   bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
     this.captureHandlers = captureHandlers;
   }

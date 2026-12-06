@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildAppendEventPayload,
+  convertFloatFramesToPcmBytes,
   encodePcm16ToBase64,
   extractTranscribedText,
   splitPcmIntoStreamChunks,
@@ -17,6 +18,14 @@ describe('encodePcm16ToBase64', () => {
 
   it('encodes an empty array into an empty string', () => {
     expect(encodePcm16ToBase64(new Uint8Array([]))).toBe('');
+  });
+});
+
+describe('convertFloatFramesToPcmBytes', () => {
+  it('converts every float sample into a pcm16 sample without changing the sample count', () => {
+    const pcmBytes = convertFloatFramesToPcmBytes(new Float32Array([-1, 0, 1]));
+
+    expect(Array.from(pcmBytes)).toEqual([0, 128, 0, 0, 255, 127]);
   });
 });
 

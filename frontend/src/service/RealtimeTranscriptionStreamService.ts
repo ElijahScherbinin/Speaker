@@ -2,7 +2,9 @@ import {
   buildAppendEventPayload,
   convertFloatFramesToPcmBytes,
   extractTranscribedText,
+  PCM_SAMPLE_RATE,
 } from '../utils/RealtimeAudioUtils';
+import { resampleAudioSamples } from '../utils/WavAudioUtils';
 
 const STREAM_CHUNK_SEND_INTERVAL_MS = 250;
 
@@ -40,8 +42,9 @@ export class RealtimeTranscriptionStreamService {
     }, STREAM_CHUNK_SEND_INTERVAL_MS);
   }
 
-  appendRecordedFrame(frameSamples: Float32Array): void {
-    const pcmChunk = convertFloatFramesToPcmBytes(frameSamples);
+  appendRecordedFrame(frameSamples: Float32Array, sourceSampleRate: number): void {
+    const resampledSamples = resampleAudioSamples(frameSamples, sourceSampleRate, PCM_SAMPLE_RATE);
+    const pcmChunk = convertFloatFramesToPcmBytes(resampledSamples);
     this.pendingPcmChunks.push(pcmChunk);
   }
 
