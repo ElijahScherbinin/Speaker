@@ -15,6 +15,7 @@ import { SessionHistoryService } from './service/SessionHistoryService';
 import { SessionManagerService } from './service/SessionManagerService';
 import { SpeechCaptureService } from './service/SpeechCaptureService';
 import { resolveStatusVisualState } from './utils/StatusStateUtils';
+import { METER_FULL_SCALE_RMS } from './utils/SilenceDetectorUtils';
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 const speakerApiClient = new SpeakerApiClient(apiBaseUrl);
@@ -282,9 +283,7 @@ const recordingTimerElement = requireElement<HTMLSpanElement>('#recording-timer'
 const sensitivitySlider = requireElement<HTMLInputElement>('#microphone-sensitivity');
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
-  const sensitivityScaleFactor = Number(sensitivitySlider.value) / 100;
-  const scaledVoiceLevel = voiceLevel * sensitivityScaleFactor;
-  const meterWidthPercent = Math.min(100, Math.round(scaledVoiceLevel * 100));
+  const meterWidthPercent = Math.min(100, Math.round((voiceLevel / METER_FULL_SCALE_RMS) * 100));
   voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
 };
 

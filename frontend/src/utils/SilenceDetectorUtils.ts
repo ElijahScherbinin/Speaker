@@ -1,4 +1,5 @@
 export const VOICE_LEVEL_EMA_ALPHA = 0.5;
+export const METER_FULL_SCALE_RMS = 0.5;
 
 export function computeAudioFrameRms(frameSamples: Float32Array): number {
   if (frameSamples.length === 0) {
