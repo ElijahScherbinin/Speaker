@@ -29,7 +29,7 @@ export class SpeechCaptureService {
   private isFinalizationInFlight = false;
   private recordingStartedAtMs = 0;
   private readonly maxUtteranceDurationMs: number;
-  private microphoneSensitivityGain = 1;
+  private recordingSilenceThreshold = 0;
   private captureHandlers: SpeechCaptureHandlers | null = null;
 
   constructor(maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS) {
@@ -49,7 +49,8 @@ export class SpeechCaptureService {
   }
 
   setMicrophoneSensitivity(sensitivityPercent: number): void {
-    this.microphoneSensitivityGain = Math.max(0.1, Math.min(4, sensitivityPercent / 100));
+    const maxSilenceThreshold = 0.05;
+    this.recordingSilenceThreshold = (sensitivityPercent / 100) * maxSilenceThreshold;
   }
 
   bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
@@ -127,37 +128,21 @@ export class SpeechCaptureService {
     if (!this.isRecordingSessionStarted || this.captureHandlers === null) {
       return;
     }
-    const amplifiedFrameSamples = this.amplifyAudioFrameSamples(
-      frameSamples,
-      this.microphoneSensitivityGain,
-    );
-    const frameRms = computeAudioFrameRms(amplifiedFrameSamples);
+    const frameRms = computeAudioFrameRms(frameSamples);
     this.smoothedVoiceLevel = smoothVoiceLevel(this.smoothedVoiceLevel, frameRms);
     this.captureHandlers.onVoiceLevelChanged(this.smoothedVoiceLevel);
     if (!this.isRecordingActive) {
       return;
     }
-    this.utteranceRecordedAudioFrames.push(amplifiedFrameSamples);
+    if (frameRms < this.recordingSilenceThreshold) {
+      return;
+    }
+    this.utteranceRecordedAudioFrames.push(frameSamples);
     this.captureHandlers.onRecordingElapsedMs(Date.now() - this.recordingStartedAtMs);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
     }
-  }
-
-  private amplifyAudioFrameSamples(
-    frameSamples: Float32Array,
-    sensitivityGain: number,
-  ): Float32Array {
-    if (sensitivityGain === 1) {
-      return frameSamples;
-    }
-    const amplifiedSamples = new Float32Array(frameSamples.length);
-    for (let sampleIndex = 0; sampleIndex < frameSamples.length; sampleIndex += 1) {
-      const sourceSample = frameSamples[sampleIndex] ?? 0;
-      amplifiedSamples[sampleIndex] = Math.max(-1, Math.min(1, sourceSample * sensitivityGain));
-    }
-    return amplifiedSamples;
   }
 
   private async finalizeCurrentUtterance(): Promise<void> {

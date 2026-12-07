@@ -117,6 +117,14 @@ body {
   background: linear-gradient(90deg, #22c55e, #16a34a 60%, #15803d);
   transition: width 80ms linear;
 }
+#voice-level-threshold-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #dc2626;
+  transform: translateX(-50%);
+}
 #recording-timer {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
