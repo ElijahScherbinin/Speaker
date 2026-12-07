@@ -10,6 +10,11 @@ from app.model.TutorScenario import TutorScenario
 
 class TutorPromptService(BaseModel):
     _LEVEL_RULES: ClassVar[dict[TutorLevel, str]] = {
+        TutorLevel.PRE_BEGINNER: (
+            "The student is a pre-beginner who knows only a few English words. "
+            "Use the simplest everyday vocabulary and very short sentences. "
+            "Speak very slowly, one idea at a time, and repeat key words."
+        ),
         TutorLevel.BEGINNER: (
             "The student is a beginner. Use simple everyday vocabulary and short sentences. "
             "Speak slowly, avoid idioms and complex grammar."

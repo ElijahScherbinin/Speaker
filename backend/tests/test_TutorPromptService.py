@@ -23,6 +23,15 @@ class TestTutorPromptServiceBuildSystemPrompt:
             )
             assert "English only" in system_prompt
 
+    def test_pre_beginner_level_rule_mentions_simplest_vocabulary(
+        self, tutor_prompt_service: TutorPromptService
+    ) -> None:
+        system_prompt = tutor_prompt_service.build_system_prompt(
+            TutorLevel.PRE_BEGINNER, TutorScenario.FREE_TALK
+        )
+        assert "pre-beginner" in system_prompt
+        assert "simplest everyday vocabulary" in system_prompt
+
     def test_beginner_level_rule_mentions_simple_vocabulary(
         self, tutor_prompt_service: TutorPromptService
     ) -> None:
