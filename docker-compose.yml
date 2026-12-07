@@ -71,7 +71,7 @@ services:
       --model /models/model.gguf
       --alias ${LLM_MODEL:-lmstudio-community/gemma-4-E4B-it-GGUF}
       --ctx-size ${LLM_CONTEXT_SIZE:-8192}
-      --n-gpu-layers ${LLM_N_GPU_LAYERS:-99}
+      --n-gpu-layers ${LLM_N_GPU_LAYERS:-10}
       --cache-prompt
     deploy:
       resources:
