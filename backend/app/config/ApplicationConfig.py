@@ -8,7 +8,7 @@ class ApplicationConfig(BaseSettings):
 
     lmstudio_base_url: str = "http://host.docker.internal:1234/v1"
     speaches_base_url: str = "http://speaches:8000/v1"
-    whisper_model: str = "deepdml/faster-whisper-large-v3-turbo-ct2"
+    whisper_model: str = "Systran/faster-whisper-small"
     tts_model: str = "speaches-ai/Kokoro-82M-v1.0-ONNX"
     tts_voice: str = "af_heart"
     speech_speed: float = 1.0

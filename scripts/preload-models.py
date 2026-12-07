@@ -9,7 +9,7 @@ import urllib.request
 import wave
 
 SPEACHES_BASE_URL = os.environ.get("SPEACHES_BASE_URL", "http://speaches:8000")
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "deepdml/faster-whisper-large-v3-turbo-ct2")
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "Systran/faster-whisper-small")
 TTS_MODEL = os.environ.get("TTS_MODEL", "speaches-ai/Kokoro-82M-v1.0-ONNX")
 TTS_VOICE = os.environ.get("TTS_VOICE", "af_heart")
 HEALTH_CHECK_TIMEOUT_SECONDS = 300
