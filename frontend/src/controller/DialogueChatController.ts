@@ -120,6 +120,10 @@ export class DialogueChatController {
     this.tutorCorrectionMode = tutorCorrectionMode;
   }
 
+  setMicrophoneSensitivity(sensitivityPercent: number): void {
+    this.speechCaptureService.setMicrophoneSensitivity(sensitivityPercent);
+  }
+
   async handleRecordButtonClicked(): Promise<void> {
     if (this.isTutorReplyPending || this.audioQueuePlaybackService.isPlaybackActive) {
       this.onStatusChanged('Skipped while tutor is speaking');

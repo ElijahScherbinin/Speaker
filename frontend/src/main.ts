@@ -278,9 +278,14 @@ const setTutorBusyUiState = (isTutorBusy: boolean): void => {
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
-  const meterWidthPercent = Math.min(100, Math.round(voiceLevel * 500));
+  const meterWidthPercent = Math.min(100, Math.round(voiceLevel * 100));
   voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
 };
+
+const sensitivitySlider = requireElement<HTMLInputElement>('#microphone-sensitivity');
+sensitivitySlider.addEventListener('input', () => {
+  dialogueChatController.setMicrophoneSensitivity(Number(sensitivitySlider.value));
+});
 
 dialogueChatController.bindHistoryChanged((messages) => {
   renderChatHistory(messages);

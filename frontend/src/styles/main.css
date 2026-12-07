@@ -108,6 +108,17 @@ body {
   background: #16a34a;
   transition: width 80ms linear;
 }
+#microphone-sensitivity-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+}
+#microphone-sensitivity {
+  flex: 1;
+  accent-color: #2563eb;
+}
 #status-bar {
   color: #475569;
   font-size: 14px;

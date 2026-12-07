@@ -27,6 +27,7 @@ export class SpeechCaptureService {
   private isRecordingSessionStarted = false;
   private isFinalizationInFlight = false;
   private readonly maxUtteranceDurationMs: number;
+  private microphoneSensitivityGain = 1;
   private captureHandlers: SpeechCaptureHandlers | null = null;
 
   constructor(maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS) {
@@ -43,6 +44,10 @@ export class SpeechCaptureService {
 
   get currentVoiceLevel(): number {
     return this.smoothedVoiceLevel;
+  }
+
+  setMicrophoneSensitivity(sensitivityPercent: number): void {
+    this.microphoneSensitivityGain = Math.max(0.1, Math.min(4, sensitivityPercent / 100));
   }
 
   bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
@@ -119,17 +124,36 @@ export class SpeechCaptureService {
     if (!this.isRecordingSessionStarted || this.captureHandlers === null) {
       return;
     }
-    const frameRms = computeAudioFrameRms(frameSamples);
+    const amplifiedFrameSamples = this.amplifyAudioFrameSamples(
+      frameSamples,
+      this.microphoneSensitivityGain,
+    );
+    const frameRms = computeAudioFrameRms(amplifiedFrameSamples);
     this.smoothedVoiceLevel = smoothVoiceLevel(this.smoothedVoiceLevel, frameRms);
     this.captureHandlers.onVoiceLevelChanged(this.smoothedVoiceLevel);
     if (!this.isRecordingActive) {
       return;
     }
-    this.utteranceRecordedAudioFrames.push(frameSamples);
+    this.utteranceRecordedAudioFrames.push(amplifiedFrameSamples);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
     }
+  }
+
+  private amplifyAudioFrameSamples(
+    frameSamples: Float32Array,
+    sensitivityGain: number,
+  ): Float32Array {
+    if (sensitivityGain === 1) {
+      return frameSamples;
+    }
+    const amplifiedSamples = new Float32Array(frameSamples.length);
+    for (let sampleIndex = 0; sampleIndex < frameSamples.length; sampleIndex += 1) {
+      const sourceSample = frameSamples[sampleIndex] ?? 0;
+      amplifiedSamples[sampleIndex] = Math.max(-1, Math.min(1, sourceSample * sensitivityGain));
+    }
+    return amplifiedSamples;
   }
 
   private async finalizeCurrentUtterance(): Promise<void> {
