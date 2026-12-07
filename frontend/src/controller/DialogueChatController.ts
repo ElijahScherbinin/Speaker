@@ -40,6 +40,7 @@ export class DialogueChatController {
   private onCorrectionsAnalyzed: (corrections: readonly Correction[]) => void = () => {};
   private onDraftTextChanged: (draftText: string) => void = () => {};
   private onRecordingStateChanged: (isRecording: boolean) => void = () => {};
+  private onRecordingElapsedMsChanged: (elapsedMs: number) => void = () => {};
 
   constructor(
     speakerApiClient: SpeakerApiClient,
@@ -63,7 +64,10 @@ export class DialogueChatController {
         this.onVoiceLevelChanged(voiceLevel);
       },
       onUtteranceLimitReached: () => {
-        this.onStatusChanged('Utterance limit reached (30s)');
+        this.onStatusChanged('Utterance limit reached (60s)');
+      },
+      onRecordingElapsedMs: (elapsedMs: number) => {
+        this.onRecordingElapsedMsChanged(elapsedMs);
       },
     };
     this.audioQueuePlaybackService.bindQueueDrained(() => {
@@ -106,6 +110,10 @@ export class DialogueChatController {
 
   bindRecordingStateChanged(onRecordingStateChanged: (isRecording: boolean) => void): void {
     this.onRecordingStateChanged = onRecordingStateChanged;
+  }
+
+  bindRecordingElapsedMsChanged(onRecordingElapsedMsChanged: (elapsedMs: number) => void): void {
+    this.onRecordingElapsedMsChanged = onRecordingElapsedMsChanged;
   }
 
   setTutorLevel(tutorLevel: TutorLevel): void {

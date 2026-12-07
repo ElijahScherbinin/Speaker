@@ -267,6 +267,7 @@ const setStatusText = (statusText: string): void => {
 const setRecordButtonLabel = (isRecordingActive: boolean): void => {
   recordButton.className = isRecordingActive ? 'recording-active' : '';
   cancelRecordButton.hidden = !isRecordingActive;
+  setRecordingTimerVisible(isRecordingActive);
 };
 
 const setTutorBusyUiState = (isTutorBusy: boolean): void => {
@@ -278,8 +279,30 @@ const setTutorBusyUiState = (isTutorBusy: boolean): void => {
 };
 
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
-  const meterWidthPercent = Math.min(100, Math.round(voiceLevel * 100));
+  const sensitivityScaleFactor = Number(sensitivitySlider.value) / 100;
+  const scaledVoiceLevel = voiceLevel * sensitivityScaleFactor;
+  const meterWidthPercent = Math.min(100, Math.round(scaledVoiceLevel * 100));
   voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
+};
+
+const recordingTimerElement = requireElement<HTMLSpanElement>('#recording-timer');
+
+const formatRecordingTimer = (elapsedMs: number): string => {
+  const totalSeconds = Math.floor(elapsedMs / 1000);
+  const timerMinutes = Math.floor(totalSeconds / 60);
+  const timerSeconds = totalSeconds % 60;
+  return `${timerMinutes}:${String(timerSeconds).padStart(2, '0')}`;
+};
+
+const setRecordingTimerVisible = (isTimerVisible: boolean): void => {
+  recordingTimerElement.hidden = !isTimerVisible;
+  if (!isTimerVisible) {
+    recordingTimerElement.textContent = '0:00';
+  }
+};
+
+const setRecordingElapsedMs = (elapsedMs: number): void => {
+  recordingTimerElement.textContent = formatRecordingTimer(elapsedMs);
 };
 
 const sensitivitySlider = requireElement<HTMLInputElement>('#microphone-sensitivity');
@@ -309,6 +332,7 @@ dialogueChatController.bindDialogueTurnCompleted(() => {
   void persistCurrentSession();
 });
 dialogueChatController.bindVoiceLevelChanged(setVoiceLevelMeterWidth);
+dialogueChatController.bindRecordingElapsedMsChanged(setRecordingElapsedMs);
 dialogueChatController.bindDraftTextChanged((draftText: string) => {
   messageInput.value = draftText;
   messageInput.focus();

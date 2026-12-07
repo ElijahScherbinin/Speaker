@@ -96,28 +96,59 @@ body {
   color: #dc2626;
   border-color: #dc2626;
 }
+#voice-level-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 #voice-level-bar {
-  height: 6px;
+  position: relative;
+  flex: 1;
+  height: 16px;
   background: #e2e8f0;
-  border-radius: 3px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
   overflow: hidden;
 }
 #voice-level-meter {
   height: 100%;
   width: 0%;
-  background: #16a34a;
+  background: linear-gradient(90deg, #22c55e, #16a34a 60%, #15803d);
   transition: width 80ms linear;
 }
+#recording-timer {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: #dc2626;
+  font-weight: 600;
+  min-width: 36px;
+}
 #microphone-sensitivity-control {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 100%;
   display: flex;
   align-items: center;
+  padding: 0 12px;
+  pointer-events: none;
   gap: 8px;
-  font-size: 13px;
-  color: #475569;
+  font-size: 12px;
+  color: rgba(30, 41, 59, 0.55);
 }
 #microphone-sensitivity {
   flex: 1;
+  height: 100%;
+  margin: 0;
   accent-color: #2563eb;
+  pointer-events: auto;
+  opacity: 0.55;
+  cursor: pointer;
+}
+#microphone-sensitivity:hover {
+  opacity: 1;
 }
 #status-bar {
   color: #475569;

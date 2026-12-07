@@ -6,13 +6,14 @@ import {
   UTTERANCE_SAMPLE_RATE,
 } from '../utils/WavAudioUtils';
 
-const DEFAULT_MAX_UTTERANCE_DURATION_MS = 30000;
+const DEFAULT_MAX_UTTERANCE_DURATION_MS = 60000;
 const WAV_MIME_TYPE = 'audio/wav';
 
 export interface SpeechCaptureHandlers {
   onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
   onUtteranceLimitReached: () => void;
+  onRecordingElapsedMs: (elapsedMs: number) => void;
 }
 
 export class SpeechCaptureService {
@@ -26,6 +27,7 @@ export class SpeechCaptureService {
   private isRecordingActive = false;
   private isRecordingSessionStarted = false;
   private isFinalizationInFlight = false;
+  private recordingStartedAtMs = 0;
   private readonly maxUtteranceDurationMs: number;
   private microphoneSensitivityGain = 1;
   private captureHandlers: SpeechCaptureHandlers | null = null;
@@ -77,6 +79,7 @@ export class SpeechCaptureService {
       return;
     }
     this.discardRecordedUtteranceFrames();
+    this.recordingStartedAtMs = Date.now();
     this.isRecordingActive = true;
   }
 
@@ -135,6 +138,7 @@ export class SpeechCaptureService {
       return;
     }
     this.utteranceRecordedAudioFrames.push(amplifiedFrameSamples);
+    this.captureHandlers.onRecordingElapsedMs(Date.now() - this.recordingStartedAtMs);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
       void this.finalizeCurrentUtterance();
