@@ -7,13 +7,16 @@ import { TutorCorrectionMode } from './model/TutorCorrectionMode';
 import { TutorLevel } from './model/TutorLevel';
 import { TutorScenario } from './model/TutorScenario';
 import { LocalSessionStorageService } from './repository/LocalSessionStorageService';
+import { DocumentCookieStorage } from './repository/DocumentCookieStorage';
 import { RemoteSessionStorageService } from './repository/RemoteSessionStorageService';
 import { SpeakerApiClient } from './repository/SpeakerApiClient';
+import { UiPreferencesCookieRepository } from './repository/UiPreferencesCookieRepository';
 import { AudioQueuePlaybackService } from './service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from './service/DialogueTurnStreamService';
 import { SessionHistoryService } from './service/SessionHistoryService';
 import { SessionManagerService } from './service/SessionManagerService';
 import { SpeechCaptureService } from './service/SpeechCaptureService';
+import { UiPreferencesService } from './service/UiPreferencesService';
 import { resolveStatusVisualState } from './utils/StatusStateUtils';
 import { METER_FULL_SCALE_RMS } from './utils/SilenceDetectorUtils';
 
@@ -25,6 +28,10 @@ const speechCaptureService = new SpeechCaptureService();
 const sessionManagerService = new SessionManagerService();
 const localSessionStorageService = new LocalSessionStorageService(window.localStorage);
 const remoteSessionStorageService = new RemoteSessionStorageService(apiBaseUrl);
+const uiPreferencesCookieRepository = new UiPreferencesCookieRepository(
+  new DocumentCookieStorage(window.document),
+);
+const uiPreferencesService = new UiPreferencesService(uiPreferencesCookieRepository);
 const sessionHistoryService = new SessionHistoryService(remoteSessionStorageService);
 const dialogueChatController = new DialogueChatController(
   speakerApiClient,
@@ -81,6 +88,33 @@ fillEnumSelect(
   Object.values(TutorCorrectionMode),
   TutorCorrectionMode.GENTLE,
 );
+
+const storedUiPreferences = uiPreferencesService.restoreUiPreferences();
+const applyMutedUiState = (newIsMuted: boolean): void => {
+  muteButton.className = newIsMuted ? 'muted' : '';
+  muteButton.setAttribute('aria-label', newIsMuted ? 'Unmute tutor speech' : 'Mute tutor speech');
+};
+if (storedUiPreferences.tutorLevel !== null) {
+  levelSelect.value = storedUiPreferences.tutorLevel;
+}
+if (storedUiPreferences.tutorScenario !== null) {
+  scenarioSelect.value = storedUiPreferences.tutorScenario;
+}
+if (storedUiPreferences.tutorCorrectionMode !== null) {
+  correctionModeSelect.value = storedUiPreferences.tutorCorrectionMode;
+}
+if (storedUiPreferences.isMuted !== null) {
+  audioQueuePlaybackService.setMuted(storedUiPreferences.isMuted);
+  applyMutedUiState(storedUiPreferences.isMuted);
+}
+const persistCurrentUiPreferences = (): void => {
+  uiPreferencesService.persistUiPreferences({
+    tutorLevel: levelSelect.value as TutorLevel,
+    tutorScenario: scenarioSelect.value as TutorScenario,
+    tutorCorrectionMode: correctionModeSelect.value as TutorCorrectionMode,
+    isMuted: audioQueuePlaybackService.isMuted,
+  });
+};
 
 const correctionCategoryLabels: Record<CorrectionCategory, string> = {
   [CorrectionCategory.GRAMMAR]: 'grammar',
@@ -362,8 +396,8 @@ messageInput.addEventListener('keydown', (keyboardEvent: KeyboardEvent) => {
 const handleMuteButtonClick = (): void => {
   const newIsMuted = !audioQueuePlaybackService.isMuted;
   audioQueuePlaybackService.setMuted(newIsMuted);
-  muteButton.className = newIsMuted ? 'muted' : '';
-  muteButton.setAttribute('aria-label', newIsMuted ? 'Unmute tutor speech' : 'Mute tutor speech');
+  applyMutedUiState(newIsMuted);
+  persistCurrentUiPreferences();
   if (newIsMuted) {
     dialogueChatController.interruptTutorSpeech();
     setStatusText('Muted: tutor speech is off');
@@ -391,14 +425,17 @@ newSessionButton.addEventListener('click', () => {
 
 levelSelect.addEventListener('change', () => {
   dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
+  persistCurrentUiPreferences();
 });
 
 scenarioSelect.addEventListener('change', () => {
   dialogueChatController.setTutorScenario(scenarioSelect.value as TutorScenario);
+  persistCurrentUiPreferences();
 });
 
 correctionModeSelect.addEventListener('change', () => {
   dialogueChatController.setTutorCorrectionMode(correctionModeSelect.value as TutorCorrectionMode);
+  persistCurrentUiPreferences();
 });
 
 window.addEventListener('pagehide', () => {
