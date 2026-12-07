@@ -60,7 +60,7 @@ services:
     restart: "no"
 
   llama-server:
-    image: ghcr.io/ggml-org/llama.cpp:server
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
     container_name: speaker-llama-server
     ports:
       - "8081:8080"
@@ -71,7 +71,18 @@ services:
       --model /models/model.gguf
       --alias ${LLM_MODEL:-lmstudio-community/gemma-4-E4B-it-GGUF}
       --ctx-size ${LLM_CONTEXT_SIZE:-8192}
+      --n-gpu-layers ${LLM_N_GPU_LAYERS:-99}
       --cache-prompt
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     depends_on:
       llama-model-fetch:
         condition: service_completed_successfully
