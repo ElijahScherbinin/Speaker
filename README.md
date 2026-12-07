@@ -30,9 +30,9 @@ docker compose up -d
 On the first start helper containers prepare the models:
 
 - `llama-model-fetch` downloads the default LLM GGUF
-  (`unsloth/gemma-4-E4B-it-GGUF`, `gemma-4-E4B-it-Q4_K_M.gguf`, ~4.6 GB) into the
-  `llm-models-cache` volume, then `llama-server` (llama.cpp) serves it as an
-  OpenAI-compatible API on port 8081.
+  (`lmstudio-community/gemma-4-E4B-it-GGUF`, `gemma-4-E4B-it-Q4_K_M.gguf`,
+  ~5.0 GB) into the `llm-models-cache` volume, then `llama-server` (llama.cpp)
+  serves it as an OpenAI-compatible API on port 8081.
 - `speaches-preload` waits for the Speaches service, downloads the Whisper STT
   and Kokoro TTS models into the `hf-hub-cache` volume and warms them with a
   tiny request.

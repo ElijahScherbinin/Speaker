@@ -56,7 +56,7 @@ services:
     volumes:
       - llm-models-cache:/models
     environment:
-      - LLM_MODEL_REPOSITORY_ID=${LLM_MODEL_REPOSITORY_ID:-unsloth/gemma-4-E4B-it-GGUF}
+      - LLM_MODEL_REPOSITORY_ID=${LLM_MODEL_REPOSITORY_ID:-lmstudio-community/gemma-4-E4B-it-GGUF}
       - LLM_MODEL_FILE_NAME=${LLM_MODEL_FILE_NAME:-gemma-4-E4B-it-Q4_K_M.gguf}
     restart: "no"
 
