@@ -9,7 +9,7 @@ services:
     environment:
       - LMSTUDIO_BASE_URL=${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
       - SPEACHES_BASE_URL=http://speaches:8000/v1
-      - WHISPER_MODEL=${WHISPER_MODEL:-Systran/faster-whisper-large-v3-turbo}
+      - WHISPER_MODEL=${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
       - TTS_MODEL=${TTS_MODEL:-speaches-ai/Kokoro-82M-v1.0-ONNX}
       - TTS_VOICE=${TTS_VOICE:-af_heart}
       - LLM_MODEL=${LLM_MODEL:-google/gemma-4-e4b}
@@ -44,7 +44,7 @@ services:
       - hf-hub-cache:/home/ubuntu/.cache/huggingface/hub
     environment:
       - HF_HOME=/home/ubuntu/.cache/huggingface
-      - WHISPER__MODEL=${WHISPER_MODEL:-Systran/faster-whisper-large-v3-turbo}
+      - WHISPER__MODEL=${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
       - LOOPBACK_HOST_URL=http://speaches:8000
       - 'UNSTABLE_ORT_OPTS__EXCLUDE_PROVIDERS=["CUDAExecutionProvider","TensorrtExecutionProvider"]'
     restart: unless-stopped
@@ -56,7 +56,7 @@ services:
     container_name: speaker-speaches-preload
     environment:
       - SPEACHES_BASE_URL=http://speaches:8000
-      - WHISPER_MODEL=${WHISPER_MODEL:-Systran/faster-whisper-large-v3-turbo}
+      - WHISPER_MODEL=${WHISPER_MODEL:-deepdml/faster-whisper-large-v3-turbo-ct2}
       - TTS_MODEL=${TTS_MODEL:-speaches-ai/Kokoro-82M-v1.0-ONNX}
       - TTS_VOICE=${TTS_VOICE:-af_heart}
     depends_on:

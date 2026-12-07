@@ -1,3 +1,4 @@
+import io
 import json
 import math
 import os
@@ -6,14 +7,14 @@ import time
 import urllib.error
 import urllib.request
 import wave
-import io
 
 SPEACHES_BASE_URL = os.environ.get("SPEACHES_BASE_URL", "http://speaches:8000")
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "Systran/faster-whisper-large-v3-turbo")
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "deepdml/faster-whisper-large-v3-turbo-ct2")
 TTS_MODEL = os.environ.get("TTS_MODEL", "speaches-ai/Kokoro-82M-v1.0-ONNX")
 TTS_VOICE = os.environ.get("TTS_VOICE", "af_heart")
 HEALTH_CHECK_TIMEOUT_SECONDS = 300
 HEALTH_CHECK_INTERVAL_SECONDS = 2
+HTTP_STATUS_OK = 200
 
 
 def build_tone_wav_bytes(sample_rate: int, duration_seconds: float) -> bytes:
@@ -36,7 +37,7 @@ def wait_for_health() -> None:
     while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(health_url, timeout=5) as health_response:
-                if health_response.status == 200:
+                if health_response.status == HTTP_STATUS_OK:
                     print("Speaches is healthy", flush=True)
                     return
         except (urllib.error.URLError, TimeoutError, OSError) as health_error:
@@ -58,8 +59,12 @@ def warm_whisper_model() -> None:
     tone_wav_bytes = build_tone_wav_bytes(16000, 1.0)
     boundary = "preloadboundary1234567890"
     form_body = b""
-    form_body += f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{WHISPER_MODEL}\r\n'.encode()
-    form_body += f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\nen\r\n'.encode()
+    form_body += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{WHISPER_MODEL}\r\n'
+    ).encode()
+    form_body += (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\nen\r\n'
+    ).encode()
     form_body += (
         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="preload.wav"\r\n'
         f"Content-Type: audio/wav\r\n\r\n"
@@ -78,7 +83,13 @@ def warm_whisper_model() -> None:
 def warm_kokoro_model() -> None:
     speech_url = f"{SPEACHES_BASE_URL}/v1/audio/speech"
     speech_payload = json.dumps(
-        {"input": "Hi", "model": TTS_MODEL, "voice": TTS_VOICE, "response_format": "wav", "speed": 1.0}
+        {
+            "input": "Hi",
+            "model": TTS_MODEL,
+            "voice": TTS_VOICE,
+            "response_format": "wav",
+            "speed": 1.0,
+        }
     ).encode()
     speech_request = urllib.request.Request(
         speech_url,
