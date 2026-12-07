@@ -1,9 +1,13 @@
 import { type CookieOptions, type CookieStorage } from './UiPreferencesCookieRepository';
 
-export class DocumentCookieStorage implements CookieStorage {
-  private readonly ownerDocument: Document;
+export interface CookieOwnerDocument {
+  cookie: string;
+}
 
-  constructor(ownerDocument: Document) {
+export class DocumentCookieStorage implements CookieStorage {
+  private readonly ownerDocument: CookieOwnerDocument;
+
+  constructor(ownerDocument: CookieOwnerDocument) {
     this.ownerDocument = ownerDocument;
   }
 
@@ -15,7 +19,7 @@ export class DocumentCookieStorage implements CookieStorage {
         continue;
       }
       if (trimmedCookiePair.slice(0, separatorIndex) === cookieName) {
-        return trimmedCookiePair.slice(separatorIndex + 1);
+        return decodeURIComponent(trimmedCookiePair.slice(separatorIndex + 1));
       }
     }
     return null;
@@ -24,7 +28,8 @@ export class DocumentCookieStorage implements CookieStorage {
   setItem(cookieName: string, cookieValue: string, cookieAttributes?: CookieOptions): void {
     const expiresAttribute =
       cookieAttributes?.expires === undefined ? '' : `; expires=${cookieAttributes.expires}`;
-    this.ownerDocument.cookie = `${cookieName}=${cookieValue}${expiresAttribute}; path=/`;
+    const encodedCookieValue = `${cookieName}=${encodeURIComponent(cookieValue)}`;
+    this.ownerDocument.cookie = `${encodedCookieValue}${expiresAttribute}; path=/`;
   }
 
   removeItem(cookieName: string): void {
