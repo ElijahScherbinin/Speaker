@@ -3,11 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { TutorCorrectionMode } from '../model/TutorCorrectionMode';
 import { TutorLevel } from '../model/TutorLevel';
 import { TutorScenario } from '../model/TutorScenario';
-import {
-  UiPreferencesCookieRepository,
-  type CookieOptions,
-  type CookieStorage,
-} from './UiPreferencesCookieRepository';
+import { UiPreferencesCookieRepository } from './UiPreferencesCookieRepository';
+import { type CookieOptions, type CookieStorage } from './UiPreferencesCookieRepository.types';
 
 class InMemoryCookieStorageStub implements CookieStorage {
   private storedCookies = new Map<string, string>();
@@ -37,47 +34,57 @@ describe('UiPreferencesCookieRepository', () => {
     uiPreferencesCookieRepository = new UiPreferencesCookieRepository(cookieStorage);
   });
 
-  it('returns null preferences when the cookie is missing', () => {
-    expect(uiPreferencesCookieRepository.loadUiPreferences()).toBeNull();
+  it('loads preferences filled with nulls when no cookies exist', () => {
+    expect(uiPreferencesCookieRepository.loadUiPreferences()).toEqual({
+      tutorLevel: null,
+      tutorScenario: null,
+      tutorCorrectionMode: null,
+      isMuted: null,
+    });
   });
 
-  it('saves preferences into the cookie and loads them back', () => {
+  it('stores each preference in its own cookie and loads them back', () => {
     uiPreferencesCookieRepository.saveUiPreferences({
-      tutorLevel: TutorLevel.INTERMEDIATE,
-      tutorScenario: TutorScenario.SMALL_TALK,
+      tutorLevel: TutorLevel.ADVANCED,
+      tutorScenario: TutorScenario.JOB_INTERVIEW,
       tutorCorrectionMode: TutorCorrectionMode.STRICT,
       isMuted: true,
     });
-    const uiPreferences = uiPreferencesCookieRepository.loadUiPreferences();
-    expect(uiPreferences).toEqual({
-      tutorLevel: TutorLevel.INTERMEDIATE,
-      tutorScenario: TutorScenario.SMALL_TALK,
+    expect(cookieStorage.getItem('speaker.tutor-level')).toBe('advanced');
+    expect(cookieStorage.getItem('speaker.tutor-scenario')).toBe('job_interview');
+    expect(cookieStorage.getItem('speaker.tutor-correction-mode')).toBe('strict');
+    expect(cookieStorage.getItem('speaker.is-muted')).toBe('true');
+    expect(uiPreferencesCookieRepository.loadUiPreferences()).toEqual({
+      tutorLevel: TutorLevel.ADVANCED,
+      tutorScenario: TutorScenario.JOB_INTERVIEW,
       tutorCorrectionMode: TutorCorrectionMode.STRICT,
       isMuted: true,
     });
     expect(cookieStorage.lastCookieAttributes?.expires).toContain('GMT');
   });
 
-  it('removes the cookie when every preference is null', () => {
+  it('removes only the cookies whose preferences are null', () => {
     uiPreferencesCookieRepository.saveUiPreferences({
       tutorLevel: TutorLevel.INTERMEDIATE,
-      tutorScenario: null,
-      tutorCorrectionMode: null,
-      isMuted: null,
+      tutorScenario: TutorScenario.SMALL_TALK,
+      tutorCorrectionMode: TutorCorrectionMode.GENTLE,
+      isMuted: false,
     });
     uiPreferencesCookieRepository.saveUiPreferences({
       tutorLevel: null,
-      tutorScenario: null,
+      tutorScenario: TutorScenario.SMALL_TALK,
       tutorCorrectionMode: null,
       isMuted: null,
     });
-    expect(cookieStorage.getItem('speaker.ui-preferences')).toBeNull();
+    expect(cookieStorage.getItem('speaker.tutor-level')).toBeNull();
+    expect(cookieStorage.getItem('speaker.tutor-scenario')).toBe('small_talk');
+    expect(cookieStorage.getItem('speaker.tutor-correction-mode')).toBeNull();
+    expect(cookieStorage.getItem('speaker.is-muted')).toBeNull();
   });
 
-  it('treats a cookie with unknown values as null-valued preferences', () => {
-    cookieStorage.setItem('speaker.ui-preferences', 'tutor_level=fluent', {
-      expires: 'Thu, 01 Jan 2027 00:00:00 GMT',
-    });
+  it('treats a cookie with an unknown value as a null preference', () => {
+    cookieStorage.setItem('speaker.tutor-level', 'fluent');
+    cookieStorage.setItem('speaker.is-muted', 'maybe');
     expect(uiPreferencesCookieRepository.loadUiPreferences()).toEqual({
       tutorLevel: null,
       tutorScenario: null,

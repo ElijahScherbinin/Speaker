@@ -7,10 +7,15 @@ import { type UiPreferences } from '../model/UiPreferences';
 import { UiPreferencesService, type UiPreferencesStore } from './UiPreferencesService';
 
 class InMemoryUiPreferencesStoreStub implements UiPreferencesStore {
-  private storedPreferences: UiPreferences | null = null;
+  private storedPreferences: UiPreferences = {
+    tutorLevel: null,
+    tutorScenario: null,
+    tutorCorrectionMode: null,
+    isMuted: null,
+  };
 
-  loadUiPreferences(): UiPreferences | null {
-    return { ...(this.storedPreferences ?? buildEmptyUiPreferences()) };
+  loadUiPreferences(): UiPreferences {
+    return { ...this.storedPreferences };
   }
 
   saveUiPreferences(uiPreferences: UiPreferences): void {
@@ -18,16 +23,14 @@ class InMemoryUiPreferencesStoreStub implements UiPreferencesStore {
   }
 
   resetStoredPreferences(): void {
-    this.storedPreferences = null;
+    this.storedPreferences = {
+      tutorLevel: null,
+      tutorScenario: null,
+      tutorCorrectionMode: null,
+      isMuted: null,
+    };
   }
 }
-
-const buildEmptyUiPreferences = (): UiPreferences => ({
-  tutorLevel: null,
-  tutorScenario: null,
-  tutorCorrectionMode: null,
-  isMuted: null,
-});
 
 describe('UiPreferencesService', () => {
   let uiPreferencesStoreStub: InMemoryUiPreferencesStoreStub;
@@ -38,8 +41,13 @@ describe('UiPreferencesService', () => {
     uiPreferencesService = new UiPreferencesService(uiPreferencesStoreStub);
   });
 
-  it('returns empty preferences when nothing was stored', () => {
-    expect(uiPreferencesService.restoreUiPreferences()).toEqual(buildEmptyUiPreferences());
+  it('returns null-valued preferences when nothing was stored', () => {
+    expect(uiPreferencesService.restoreUiPreferences()).toEqual({
+      tutorLevel: null,
+      tutorScenario: null,
+      tutorCorrectionMode: null,
+      isMuted: null,
+    });
   });
 
   it('restores previously persisted preferences', () => {
@@ -77,6 +85,11 @@ describe('UiPreferencesService', () => {
       isMuted: null,
     });
     uiPreferencesStoreStub.resetStoredPreferences();
-    expect(uiPreferencesService.restoreUiPreferences()).toEqual(buildEmptyUiPreferences());
+    expect(uiPreferencesService.restoreUiPreferences()).toEqual({
+      tutorLevel: null,
+      tutorScenario: null,
+      tutorCorrectionMode: null,
+      isMuted: null,
+    });
   });
 });

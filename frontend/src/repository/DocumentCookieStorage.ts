@@ -1,4 +1,4 @@
-import { type CookieOptions, type CookieStorage } from './UiPreferencesCookieRepository';
+import { type CookieOptions, type CookieStorage } from './UiPreferencesCookieRepository.types';
 
 export interface CookieOwnerDocument {
   cookie: string;

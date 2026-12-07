@@ -1,16 +1,9 @@
 import { type UiPreferences } from '../model/UiPreferences';
 
 export interface UiPreferencesStore {
-  loadUiPreferences(): UiPreferences | null;
+  loadUiPreferences(): UiPreferences;
   saveUiPreferences(uiPreferences: UiPreferences): void;
 }
-
-const emptyUiPreferences: UiPreferences = {
-  tutorLevel: null,
-  tutorScenario: null,
-  tutorCorrectionMode: null,
-  isMuted: null,
-};
 
 export class UiPreferencesService {
   private readonly uiPreferencesStore: UiPreferencesStore;
@@ -20,7 +13,7 @@ export class UiPreferencesService {
   }
 
   restoreUiPreferences(): UiPreferences {
-    return this.uiPreferencesStore.loadUiPreferences() ?? { ...emptyUiPreferences };
+    return this.uiPreferencesStore.loadUiPreferences();
   }
 
   persistUiPreferences(uiPreferences: UiPreferences): void {

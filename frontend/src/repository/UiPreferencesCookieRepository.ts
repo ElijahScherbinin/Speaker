@@ -1,20 +1,14 @@
 import { type UiPreferences } from '../model/UiPreferences';
 import { UiPreferencesMapper } from '../mapper/UiPreferencesMapper';
-
-export interface CookieOptions {
-  expires?: string;
-}
-
-export interface CookieStorage {
-  getItem(cookieName: string): string | null;
-  setItem(cookieName: string, cookieValue: string, cookieAttributes?: CookieOptions): void;
-  removeItem(cookieName: string): void;
-}
+import { type CookieStorage } from './UiPreferencesCookieRepository.types';
 
 export class UiPreferencesCookieRepository {
   private readonly cookieStorage: CookieStorage;
   private readonly uiPreferencesMapper: UiPreferencesMapper;
-  private readonly uiPreferencesCookieKey = 'speaker.ui-preferences';
+  private readonly tutorLevelCookieKey = 'speaker.tutor-level';
+  private readonly tutorScenarioCookieKey = 'speaker.tutor-scenario';
+  private readonly tutorCorrectionModeCookieKey = 'speaker.tutor-correction-mode';
+  private readonly isMutedCookieKey = 'speaker.is-muted';
   private readonly cookieMaxAgeSeconds = 31536000;
 
   constructor(cookieStorage: CookieStorage) {
@@ -22,21 +16,44 @@ export class UiPreferencesCookieRepository {
     this.uiPreferencesMapper = new UiPreferencesMapper();
   }
 
-  loadUiPreferences(): UiPreferences | null {
-    const storedPreferences = this.cookieStorage.getItem(this.uiPreferencesCookieKey);
-    if (storedPreferences === null) {
-      return null;
-    }
-    return this.uiPreferencesMapper.toDomain(storedPreferences);
+  loadUiPreferences(): UiPreferences {
+    return {
+      tutorLevel: this.uiPreferencesMapper.parseTutorLevel(
+        this.cookieStorage.getItem(this.tutorLevelCookieKey),
+      ),
+      tutorScenario: this.uiPreferencesMapper.parseTutorScenario(
+        this.cookieStorage.getItem(this.tutorScenarioCookieKey),
+      ),
+      tutorCorrectionMode: this.uiPreferencesMapper.parseTutorCorrectionMode(
+        this.cookieStorage.getItem(this.tutorCorrectionModeCookieKey),
+      ),
+      isMuted: this.uiPreferencesMapper.parseIsMuted(
+        this.cookieStorage.getItem(this.isMutedCookieKey),
+      ),
+    };
   }
 
   saveUiPreferences(uiPreferences: UiPreferences): void {
-    const storedPreferences = this.uiPreferencesMapper.toStoredDto(uiPreferences);
-    if (storedPreferences.length === 0) {
-      this.cookieStorage.removeItem(this.uiPreferencesCookieKey);
+    this.saveEnumCookie(this.tutorLevelCookieKey, uiPreferences.tutorLevel);
+    this.saveEnumCookie(this.tutorScenarioCookieKey, uiPreferences.tutorScenario);
+    this.saveEnumCookie(this.tutorCorrectionModeCookieKey, uiPreferences.tutorCorrectionMode);
+    if (uiPreferences.isMuted === null) {
+      this.cookieStorage.removeItem(this.isMutedCookieKey);
       return;
     }
-    this.cookieStorage.setItem(this.uiPreferencesCookieKey, storedPreferences, {
+    this.cookieStorage.setItem(
+      this.isMutedCookieKey,
+      this.uiPreferencesMapper.serializeIsMuted(uiPreferences.isMuted),
+      { expires: this.buildExpirationUtcString() },
+    );
+  }
+
+  private saveEnumCookie<T extends string>(cookieKey: string, enumValue: T | null): void {
+    if (enumValue === null) {
+      this.cookieStorage.removeItem(cookieKey);
+      return;
+    }
+    this.cookieStorage.setItem(cookieKey, enumValue, {
       expires: this.buildExpirationUtcString(),
     });
   }
