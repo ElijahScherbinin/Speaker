@@ -157,7 +157,6 @@ export class DialogueChatController {
 
   handleCancelRecordingClicked(): void {
     this.speechCaptureService.cancelUtteranceRecording();
-    void this.speechCaptureService.stopRecordingSession();
     this.onRecordingStateChanged(false);
     this.onStatusChanged('Recording cancelled');
   }
@@ -247,7 +246,6 @@ export class DialogueChatController {
 
   private async handleRecordedUtterance(utteranceAudioBlob: Blob): Promise<void> {
     this.onRecordingStateChanged(false);
-    await this.speechCaptureService.stopRecordingSession();
     await this.transcribeRecordedUtteranceAudio(utteranceAudioBlob);
   }
 
