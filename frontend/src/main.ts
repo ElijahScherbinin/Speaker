@@ -58,30 +58,6 @@ const levelSelect = requireElement<HTMLSelectElement>('#tutor-level');
 const scenarioSelect = requireElement<HTMLSelectElement>('#tutor-scenario');
 const correctionModeSelect = requireElement<HTMLSelectElement>('#tutor-correction-mode');
 
-const fillEnumSelect = <T extends string>(
-  enumSelect: HTMLSelectElement,
-  enumValues: readonly T[],
-  selectedValue: T,
-): void => {
-  for (const enumValue of enumValues) {
-    const enumOption = document.createElement('option');
-    enumOption.value = enumValue;
-    enumOption.textContent = enumValue.replaceAll('_', ' ');
-    if (enumValue === selectedValue) {
-      enumOption.selected = true;
-    }
-    enumSelect.append(enumOption);
-  }
-};
-
-fillEnumSelect(levelSelect, Object.values(TutorLevel), TutorLevel.BEGINNER);
-fillEnumSelect(scenarioSelect, Object.values(TutorScenario), TutorScenario.FREE_TALK);
-fillEnumSelect(
-  correctionModeSelect,
-  Object.values(TutorCorrectionMode),
-  TutorCorrectionMode.GENTLE,
-);
-
 const correctionCategoryLabels: Record<CorrectionCategory, string> = {
   [CorrectionCategory.GRAMMAR]: 'grammar',
   [CorrectionCategory.VOCABULARY]: 'vocabulary',

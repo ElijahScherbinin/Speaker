@@ -27,19 +27,30 @@
           ></textarea>
           <div id="composer-bottom-row">
             <div id="settings-row">
-              <select id="tutor-level"></select>
-              <select id="tutor-scenario"></select>
-              <select id="tutor-correction-mode"></select>
+              <select id="tutor-level">
+                <option value="beginner" selected>beginner</option>
+                <option value="intermediate">intermediate</option>
+                <option value="advanced">advanced</option>
+              </select>
+              <select id="tutor-scenario">
+                <option value="free_talk" selected>free talk</option>
+                <option value="small_talk">small talk</option>
+                <option value="job_interview">job interview</option>
+              </select>
+              <select id="tutor-correction-mode">
+                <option value="gentle" selected>gentle</option>
+                <option value="strict">strict</option>
+              </select>
               <button id="mute-button" type="button" aria-label="Mute tutor speech">
                 <span class="volume-on-icon"></span>
                 <span class="volume-off-icon"></span>
               </button>
             </div>
             <div id="composer-actions-row">
+              <span id="recording-timer" hidden>0:00</span>
               <button id="cancel-record-button" type="button" hidden>
                 <span class="close-icon"></span>
               </button>
-              <span id="recording-timer" hidden>0:00</span>
               <button id="record-button" type="button" aria-label="Record speech">
                 <span class="mic-icon"></span>
               </button>
