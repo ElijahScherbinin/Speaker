@@ -94,19 +94,25 @@ const applyMutedUiState = (newIsMuted: boolean): void => {
   muteButton.className = newIsMuted ? 'muted' : '';
   muteButton.setAttribute('aria-label', newIsMuted ? 'Unmute tutor speech' : 'Mute tutor speech');
 };
-if (storedUiPreferences.tutorLevel !== null) {
-  levelSelect.value = storedUiPreferences.tutorLevel;
-}
-if (storedUiPreferences.tutorScenario !== null) {
-  scenarioSelect.value = storedUiPreferences.tutorScenario;
-}
-if (storedUiPreferences.tutorCorrectionMode !== null) {
-  correctionModeSelect.value = storedUiPreferences.tutorCorrectionMode;
-}
-if (storedUiPreferences.isMuted !== null) {
-  audioQueuePlaybackService.setMuted(storedUiPreferences.isMuted);
-  applyMutedUiState(storedUiPreferences.isMuted);
-}
+const applyRestoredUiPreferences = (): void => {
+  if (storedUiPreferences.tutorLevel !== null) {
+    levelSelect.value = storedUiPreferences.tutorLevel;
+    dialogueChatController.setTutorLevel(storedUiPreferences.tutorLevel);
+  }
+  if (storedUiPreferences.tutorScenario !== null) {
+    scenarioSelect.value = storedUiPreferences.tutorScenario;
+    dialogueChatController.setTutorScenario(storedUiPreferences.tutorScenario);
+  }
+  if (storedUiPreferences.tutorCorrectionMode !== null) {
+    correctionModeSelect.value = storedUiPreferences.tutorCorrectionMode;
+    dialogueChatController.setTutorCorrectionMode(storedUiPreferences.tutorCorrectionMode);
+  }
+  if (storedUiPreferences.isMuted !== null) {
+    audioQueuePlaybackService.setMuted(storedUiPreferences.isMuted);
+    applyMutedUiState(storedUiPreferences.isMuted);
+  }
+};
+applyRestoredUiPreferences();
 const persistCurrentUiPreferences = (): void => {
   uiPreferencesService.persistUiPreferences({
     tutorLevel: levelSelect.value as TutorLevel,
@@ -462,10 +468,8 @@ const restoreLatestSession = async (): Promise<void> => {
   sessionManagerService.restoreSession(restoredSession);
   dialogueChatController.restoreDialogueHistory(restoredSession.messages);
   renderCorrectionPanel(restoredSession.corrections);
-  levelSelect.value = restoredSession.tutorLevel;
-  scenarioSelect.value = restoredSession.tutorScenario;
-  dialogueChatController.setTutorLevel(restoredSession.tutorLevel);
-  dialogueChatController.setTutorScenario(restoredSession.tutorScenario);
+  dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
+  dialogueChatController.setTutorScenario(scenarioSelect.value as TutorScenario);
   setStatusText('Previous session restored');
   await refreshSessionHistory();
 };
