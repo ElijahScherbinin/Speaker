@@ -12,15 +12,16 @@
       <div id="chat-column">
         <div id="chat-history"></div>
         <div id="voice-level-wrap">
-          <div id="voice-level-bar">
-            <div id="voice-level-meter"></div>
+          <div id="voice-level-bar-area">
+            <div id="voice-level-bar">
+              <div id="voice-level-meter"></div>
+            </div>
+            <label id="microphone-sensitivity-control" for="microphone-sensitivity">
+              <input id="microphone-sensitivity" type="range" min="50" max="400" value="100" />
+            </label>
           </div>
           <span id="recording-timer" hidden>0:00</span>
         </div>
-        <label id="microphone-sensitivity-control" for="microphone-sensitivity">
-          <span>Mic sensitivity</span>
-          <input id="microphone-sensitivity" type="range" min="50" max="400" value="100" />
-        </label>
         <p id="status-bar">
           <span id="status-indicator"></span><span id="status-text">Ready</span>
         </p>

@@ -278,14 +278,15 @@ const setTutorBusyUiState = (isTutorBusy: boolean): void => {
   }
 };
 
+const recordingTimerElement = requireElement<HTMLSpanElement>('#recording-timer');
+const sensitivitySlider = requireElement<HTMLInputElement>('#microphone-sensitivity');
+
 const setVoiceLevelMeterWidth = (voiceLevel: number): void => {
   const sensitivityScaleFactor = Number(sensitivitySlider.value) / 100;
   const scaledVoiceLevel = voiceLevel * sensitivityScaleFactor;
   const meterWidthPercent = Math.min(100, Math.round(scaledVoiceLevel * 100));
   voiceLevelMeterElement.style.width = `${meterWidthPercent}%`;
 };
-
-const recordingTimerElement = requireElement<HTMLSpanElement>('#recording-timer');
 
 const formatRecordingTimer = (elapsedMs: number): string => {
   const totalSeconds = Math.floor(elapsedMs / 1000);
@@ -305,7 +306,6 @@ const setRecordingElapsedMs = (elapsedMs: number): void => {
   recordingTimerElement.textContent = formatRecordingTimer(elapsedMs);
 };
 
-const sensitivitySlider = requireElement<HTMLInputElement>('#microphone-sensitivity');
 sensitivitySlider.addEventListener('input', () => {
   dialogueChatController.setMicrophoneSensitivity(Number(sensitivitySlider.value));
 });
