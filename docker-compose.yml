@@ -70,7 +70,7 @@ services:
       --host 0.0.0.0 --port 8080
       --model /models/model.gguf
       --alias ${LLM_MODEL:-lmstudio-community/gemma-4-E4B-it-GGUF}
-      --ctx-size ${LLM_CONTEXT_SIZE:-16384}
+      --ctx-size ${LLM_CONTEXT_SIZE:-49152}
       --n-gpu-layers ${LLM_N_GPU_LAYERS:-24}
       --cache-prompt
     deploy:
