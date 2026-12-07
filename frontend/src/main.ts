@@ -74,7 +74,7 @@ const fillEnumSelect = <T extends string>(
   }
 };
 
-fillEnumSelect(levelSelect, Object.values(TutorLevel), TutorLevel.BEGINNER);
+fillEnumSelect(levelSelect, Object.values(TutorLevel), TutorLevel.PRE_BEGINNER);
 fillEnumSelect(scenarioSelect, Object.values(TutorScenario), TutorScenario.FREE_TALK);
 fillEnumSelect(
   correctionModeSelect,
