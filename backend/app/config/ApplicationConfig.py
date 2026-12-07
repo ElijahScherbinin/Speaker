@@ -12,7 +12,7 @@ class ApplicationConfig(BaseSettings):
     tts_model: str = "speaches-ai/Kokoro-82M-v1.0-ONNX"
     tts_voice: str = "af_heart"
     speech_speed: float = 1.0
-    llm_model: str = "google/gemma-4-e4b"
+    llm_model: str = "lmstudio-community/gemma-4-E4B-it-GGUF"
     llm_temperature: float = 0.7
     request_timeout_seconds: float = 30.0
     cors_allow_origins: str = "http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173"

@@ -88,12 +88,14 @@ The LLM runs as the `llama-server` container (llama.cpp, CPU build). To use a
 different GGUF model, set in `.env`:
 
 ```bash
-LLM_MODEL_REPOSITORY_ID=<hf repo id with GGUF weights>
-LLM_MODEL_FILE_NAME=<gguf file name inside the repo>
+LLM_MODEL=<hf repo id with single-file GGUF weights>
 ```
 
-then run `docker compose up -d llama-model-fetch llama-server`. The fetcher
-downloads the file into the `llm-models-cache` volume and the server reloads it.
+The fetcher picks the best single-file quantization automatically
+(Q4_K_M, then Q4_K_S, Q4_0, Q5_K_M, ...) and stores it as a fixed
+`model.gguf` in the `llm-models-cache` volume; the same `LLM_MODEL` value is
+used as the model alias by the backend and `llama-server`. After changing it
+run `docker compose up -d llama-model-fetch llama-server`.
 
 ## Quality Gates
 
