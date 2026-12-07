@@ -11,7 +11,6 @@ import { SpeakerApiClient } from '../repository/SpeakerApiClient';
 import { AudioQueuePlaybackService } from '../service/AudioQueuePlaybackService';
 import { DialogueTurnStreamService } from '../service/DialogueTurnStreamService';
 import { SpeechCaptureService, type SpeechCaptureHandlers } from '../service/SpeechCaptureService';
-import { RealtimeTranscriptionStreamService } from '../service/RealtimeTranscriptionStreamService';
 
 export interface RewindResult {
   isRewound: boolean;
@@ -23,7 +22,6 @@ export class DialogueChatController {
   private readonly audioQueuePlaybackService: AudioQueuePlaybackService;
   private readonly dialogueTurnStreamService: DialogueTurnStreamService;
   private readonly speechCaptureService: SpeechCaptureService;
-  private readonly realtimeTranscriptionStreamService: RealtimeTranscriptionStreamService;
   private readonly messageMapper: MessageMapper;
   private readonly correctionMapper: CorrectionMapper;
   private dialogueHistoryMessages: Message[] = [];
@@ -33,9 +31,6 @@ export class DialogueChatController {
   private apiBaseUrl: string;
   private isTutorReplyPending = false;
   private pendingSentenceSynthesisCount = 0;
-  private pendingInterimAudioBlobs: Blob[] = [];
-  private interimTranscriptTexts: string[] = [];
-  private isInterimTranscriptionInFlight = false;
   private readonly captureHandlers: SpeechCaptureHandlers;
   private onHistoryChanged: (messages: readonly Message[]) => void = () => {};
   private onDialogueTurnCompleted: () => void = () => {};
@@ -51,33 +46,24 @@ export class DialogueChatController {
     audioQueuePlaybackService: AudioQueuePlaybackService,
     dialogueTurnStreamService: DialogueTurnStreamService,
     speechCaptureService: SpeechCaptureService,
-    realtimeTranscriptionStreamService: RealtimeTranscriptionStreamService,
     apiBaseUrl: string,
   ) {
     this.speakerApiClient = speakerApiClient;
     this.audioQueuePlaybackService = audioQueuePlaybackService;
     this.dialogueTurnStreamService = dialogueTurnStreamService;
     this.speechCaptureService = speechCaptureService;
-    this.realtimeTranscriptionStreamService = realtimeTranscriptionStreamService;
     this.messageMapper = new MessageMapper();
     this.correctionMapper = new CorrectionMapper();
     this.apiBaseUrl = apiBaseUrl;
     this.captureHandlers = {
-      onInterimUtteranceRecorded: (interimAudioBlob: Blob) => {
-        this.pendingInterimAudioBlobs.push(interimAudioBlob);
-        void this.drainInterimTranscriptionQueue();
+      onUtteranceRecorded: (utteranceAudioBlob: Blob) => {
+        void this.handleRecordedUtterance(utteranceAudioBlob);
       },
       onVoiceLevelChanged: (voiceLevel: number) => {
         this.onVoiceLevelChanged(voiceLevel);
       },
       onUtteranceLimitReached: () => {
         this.onStatusChanged('Utterance limit reached (30s)');
-      },
-      onPcmFrameRecorded: (frameSamples: Float32Array) => {
-        this.realtimeTranscriptionStreamService.appendRecordedFrame(
-          frameSamples,
-          this.speechCaptureService.sourceSampleRate,
-        );
       },
     };
     this.audioQueuePlaybackService.bindQueueDrained(() => {
@@ -141,24 +127,11 @@ export class DialogueChatController {
     }
     try {
       if (this.speechCaptureService.isRecording) {
-        await this.finishRecordingWithStreamTranscript();
+        await this.speechCaptureService.stopUtteranceRecording();
+        this.onRecordingStateChanged(false);
         return;
       }
-      this.onDraftTextChanged('');
-      this.resetInterimTranscriptionState();
       await this.speechCaptureService.startRecordingSession();
-      await this.realtimeTranscriptionStreamService.startStream(this.apiBaseUrl, {
-        onPartialTranscript: (partialTranscriptText: string) => {
-          this.onDraftTextChanged(partialTranscriptText);
-        },
-        onFinalTranscript: (finalTranscriptText: string) => {
-          this.onDraftTextChanged(finalTranscriptText);
-          this.onStatusChanged('Live transcription updated');
-        },
-        onStreamError: (streamError: Error) => {
-          this.onStatusChanged(`Error: ${streamError.message}`);
-        },
-      });
       this.speechCaptureService.bindCaptureHandlers(this.captureHandlers);
       this.speechCaptureService.startUtteranceRecording();
       this.onRecordingStateChanged(true);
@@ -170,24 +143,9 @@ export class DialogueChatController {
     }
   }
 
-  private async finishRecordingWithStreamTranscript(): Promise<void> {
-    this.speechCaptureService.stopUtteranceRecording();
-    this.onRecordingStateChanged(false);
-    await this.speechCaptureService.stopRecordingSession();
-    await this.realtimeTranscriptionStreamService.stopStream();
-    this.pendingInterimAudioBlobs = [];
-    const streamTranscriptText = this.realtimeTranscriptionStreamService.lastFinalTranscript;
-    if (streamTranscriptText.trim().length > 0) {
-      this.onDraftTextChanged(streamTranscriptText.trim());
-    }
-    this.onStatusChanged('Ready');
-  }
-
   handleCancelRecordingClicked(): void {
-    this.resetInterimTranscriptionState();
-    this.onDraftTextChanged('');
     this.speechCaptureService.cancelUtteranceRecording();
-    void this.realtimeTranscriptionStreamService.stopStream();
+    void this.speechCaptureService.stopRecordingSession();
     this.onRecordingStateChanged(false);
     this.onStatusChanged('Recording cancelled');
   }
@@ -254,42 +212,6 @@ export class DialogueChatController {
     return this.isTutorReplyPending;
   }
 
-  private async drainInterimTranscriptionQueue(): Promise<void> {
-    if (this.isInterimTranscriptionInFlight) {
-      return;
-    }
-    const interimAudioBlob = this.pendingInterimAudioBlobs.shift();
-    if (interimAudioBlob === undefined) {
-      return;
-    }
-    this.isInterimTranscriptionInFlight = true;
-    try {
-      const transcriptionResponseDto: TranscriptionResponseDto =
-        await this.speakerApiClient.transcribeRecordedAudio(interimAudioBlob, 'interim.wav');
-      const interimTranscriptText = transcriptionResponseDto.transcribed_text.trim();
-      if (
-        interimTranscriptText.length > 0 &&
-        this.realtimeTranscriptionStreamService.lastFinalTranscript.trim().length === 0
-      ) {
-        this.interimTranscriptTexts.push(interimTranscriptText);
-        this.onDraftTextChanged(this.interimTranscriptTexts.join(' '));
-      }
-    } catch {
-      this.onStatusChanged('Live transcription unavailable');
-    } finally {
-      this.isInterimTranscriptionInFlight = false;
-      if (this.speechCaptureService.isRecording) {
-        void this.drainInterimTranscriptionQueue();
-      }
-    }
-  }
-
-  private resetInterimTranscriptionState(): void {
-    this.pendingInterimAudioBlobs = [];
-    this.interimTranscriptTexts = [];
-    this.isInterimTranscriptionInFlight = false;
-  }
-
   private async submitUserUtteranceText(userText: string): Promise<void> {
     this.isTutorReplyPending = true;
     this.notifyTutorBusyState();
@@ -308,6 +230,28 @@ export class DialogueChatController {
   private async waitForPendingSentenceSynthesis(): Promise<void> {
     while (this.pendingSentenceSynthesisCount > 0) {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
+    }
+  }
+
+  private async handleRecordedUtterance(utteranceAudioBlob: Blob): Promise<void> {
+    this.onRecordingStateChanged(false);
+    await this.speechCaptureService.stopRecordingSession();
+    await this.transcribeRecordedUtteranceAudio(utteranceAudioBlob);
+  }
+
+  private async transcribeRecordedUtteranceAudio(utteranceAudioBlob: Blob): Promise<void> {
+    try {
+      this.onStatusChanged('Transcribing...');
+      const transcriptionResponseDto: TranscriptionResponseDto =
+        await this.speakerApiClient.transcribeRecordedAudio(utteranceAudioBlob, 'user-speech.wav');
+      this.onDraftTextChanged(transcriptionResponseDto.transcribed_text);
+      this.onStatusChanged('Ready');
+    } catch (transcriptionError: unknown) {
+      this.onStatusChanged(
+        `Error: ${
+          transcriptionError instanceof Error ? transcriptionError.message : transcriptionError
+        }`,
+      );
     }
   }
 

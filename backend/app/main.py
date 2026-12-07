@@ -9,7 +9,6 @@ from app.controller.CorrectionController import CorrectionController
 from app.controller.DialogueController import DialogueController
 from app.controller.HealthController import HealthController
 from app.controller.SessionController import SessionController
-from app.controller.TranscribeStreamController import TranscribeStreamController
 from app.controller.TutorScenarioController import TutorScenarioController
 from app.mapper.CorrectionMapper import CorrectionMapper
 from app.repository.BaseHttpClient import BaseHttpClient
@@ -69,9 +68,6 @@ def compose_application() -> FastAPI:
     session_controller = SessionController(
         SessionService(SessionRepository(application_config.sessions_database_file_path))
     )
-    transcribe_stream_controller = TranscribeStreamController(
-        application_config=application_config,
-    )
     dialogue_controller = DialogueController(
         dialogue_turn_service=dialogue_turn_service,
         speech_transcription_repository=speech_transcription_repository,
@@ -108,7 +104,6 @@ def compose_application() -> FastAPI:
     application.include_router(tutor_scenario_controller.router)
     application.include_router(correction_controller.router)
     application.include_router(session_controller.router)
-    application.include_router(transcribe_stream_controller.router)
     return application
 
 

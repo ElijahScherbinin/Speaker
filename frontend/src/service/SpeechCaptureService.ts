@@ -7,14 +7,12 @@ import {
 } from '../utils/WavAudioUtils';
 
 const DEFAULT_MAX_UTTERANCE_DURATION_MS = 30000;
-const INTERIM_CHUNK_DURATION_MS = 2000;
 const WAV_MIME_TYPE = 'audio/wav';
 
 export interface SpeechCaptureHandlers {
-  onInterimUtteranceRecorded: (interimAudioBlob: Blob) => void;
+  onUtteranceRecorded: (utteranceAudioBlob: Blob) => void;
   onVoiceLevelChanged: (voiceLevel: number) => void;
   onUtteranceLimitReached: () => void;
-  onPcmFrameRecorded: (frameSamples: Float32Array) => void;
 }
 
 export class SpeechCaptureService {
@@ -23,12 +21,11 @@ export class SpeechCaptureService {
   private audioWorkletModuleUrl: string | null = null;
   private sourceNode: MediaStreamAudioSourceNode | null = null;
   private captureNode: AudioWorkletNode | null = null;
-  private interimRecordedAudioFrames: Float32Array[] = [];
-  private interimRecordedSampleCount = 0;
-  private utteranceRecordedSampleCount = 0;
+  private utteranceRecordedAudioFrames: Float32Array[] = [];
   private smoothedVoiceLevel = 0;
   private isRecordingActive = false;
   private isRecordingSessionStarted = false;
+  private isFinalizationInFlight = false;
   private readonly maxUtteranceDurationMs: number;
   private captureHandlers: SpeechCaptureHandlers | null = null;
 
@@ -46,10 +43,6 @@ export class SpeechCaptureService {
 
   get currentVoiceLevel(): number {
     return this.smoothedVoiceLevel;
-  }
-
-  get sourceSampleRate(): number {
-    return this.audioContext?.sampleRate ?? UTTERANCE_SAMPLE_RATE;
   }
 
   bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
@@ -78,12 +71,16 @@ export class SpeechCaptureService {
     if (!this.isRecordingSessionStarted || this.isRecordingActive) {
       return;
     }
-    this.resetRecordedUtteranceState();
+    this.discardRecordedUtteranceFrames();
     this.isRecordingActive = true;
   }
 
-  stopUtteranceRecording(): void {
+  async stopUtteranceRecording(): Promise<void> {
+    if (!this.isRecordingActive) {
+      return;
+    }
     this.isRecordingActive = false;
+    await this.finalizeCurrentUtterance();
   }
 
   cancelUtteranceRecording(): void {
@@ -91,7 +88,7 @@ export class SpeechCaptureService {
       return;
     }
     this.isRecordingActive = false;
-    this.resetRecordedUtteranceState();
+    this.discardRecordedUtteranceFrames();
   }
 
   async stopRecordingSession(): Promise<void> {
@@ -115,7 +112,7 @@ export class SpeechCaptureService {
   resetUtteranceState(): void {
     this.isRecordingActive = false;
     this.smoothedVoiceLevel = 0;
-    this.resetRecordedUtteranceState();
+    this.discardRecordedUtteranceFrames();
   }
 
   private handleCaptureFrame(frameSamples: Float32Array): void {
@@ -128,48 +125,40 @@ export class SpeechCaptureService {
     if (!this.isRecordingActive) {
       return;
     }
-    this.interimRecordedAudioFrames.push(frameSamples);
-    this.interimRecordedSampleCount += frameSamples.length;
-    this.utteranceRecordedSampleCount += frameSamples.length;
-    this.captureHandlers.onPcmFrameRecorded(frameSamples);
-    if (this.hasReachedInterimChunkSampleLimit()) {
-      this.finalizeInterimChunk();
-    }
+    this.utteranceRecordedAudioFrames.push(frameSamples);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
+      void this.finalizeCurrentUtterance();
     }
   }
 
-  private finalizeInterimChunk(): void {
-    const interimAudioFrames = this.interimRecordedAudioFrames;
-    this.interimRecordedAudioFrames = [];
-    this.interimRecordedSampleCount = 0;
-    const interimAudioBlob = this.createRecordedAudioWavBlob(interimAudioFrames);
-    if (interimAudioBlob !== null && interimAudioBlob.size > 0 && this.captureHandlers !== null) {
-      this.captureHandlers.onInterimUtteranceRecorded(interimAudioBlob);
+  private async finalizeCurrentUtterance(): Promise<void> {
+    if (this.isFinalizationInFlight) {
+      return;
     }
-  }
-
-  private createRecordedAudioWavBlob(audioFrames: Float32Array[]): Blob | null {
-    if (audioFrames.length === 0 || this.audioContext === null) {
-      return null;
+    this.isFinalizationInFlight = true;
+    try {
+      this.smoothedVoiceLevel = 0;
+      const recordedAudioFrames = this.utteranceRecordedAudioFrames;
+      this.utteranceRecordedAudioFrames = [];
+      if (recordedAudioFrames.length === 0 || this.audioContext === null) {
+        return;
+      }
+      const sourceSampleRate = this.audioContext.sampleRate;
+      const concatenatedSamples = concatenateAudioFrames(recordedAudioFrames);
+      const utteranceSamples = resampleAudioSamples(
+        concatenatedSamples,
+        sourceSampleRate,
+        UTTERANCE_SAMPLE_RATE,
+      );
+      const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
+      const utteranceAudioBlob = new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
+      if (utteranceAudioBlob.size > 0 && this.captureHandlers !== null) {
+        this.captureHandlers.onUtteranceRecorded(utteranceAudioBlob);
+      }
+    } finally {
+      this.isFinalizationInFlight = false;
     }
-    const concatenatedSamples = concatenateAudioFrames(audioFrames);
-    const utteranceSamples = resampleAudioSamples(
-      concatenatedSamples,
-      this.audioContext.sampleRate,
-      UTTERANCE_SAMPLE_RATE,
-    );
-    const utteranceWavBuffer = encodePcm16ToWav(utteranceSamples, UTTERANCE_SAMPLE_RATE);
-    return new Blob([utteranceWavBuffer], { type: WAV_MIME_TYPE });
-  }
-
-  private hasReachedInterimChunkSampleLimit(): boolean {
-    if (this.audioContext === null) {
-      return false;
-    }
-    const maxInterimSampleCount = (INTERIM_CHUNK_DURATION_MS / 1000) * this.audioContext.sampleRate;
-    return this.interimRecordedSampleCount >= maxInterimSampleCount;
   }
 
   private hasReachedUtteranceSampleLimit(): boolean {
@@ -178,7 +167,11 @@ export class SpeechCaptureService {
     }
     const maxUtteranceSampleCount =
       (this.maxUtteranceDurationMs / 1000) * this.audioContext.sampleRate;
-    return this.utteranceRecordedSampleCount >= maxUtteranceSampleCount;
+    let recordedSampleCount = 0;
+    for (const recordedAudioFrame of this.utteranceRecordedAudioFrames) {
+      recordedSampleCount += recordedAudioFrame.length;
+    }
+    return recordedSampleCount >= maxUtteranceSampleCount;
   }
 
   private buildWorkletModuleUrl(): string {
@@ -202,9 +195,7 @@ export class SpeechCaptureService {
     this.mediaStream = null;
   }
 
-  private resetRecordedUtteranceState(): void {
-    this.interimRecordedAudioFrames = [];
-    this.interimRecordedSampleCount = 0;
-    this.utteranceRecordedSampleCount = 0;
+  private discardRecordedUtteranceFrames(): void {
+    this.utteranceRecordedAudioFrames = [];
   }
 }
