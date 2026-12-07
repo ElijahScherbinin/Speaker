@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
 
   speaches:
-    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    image: ghcr.io/speaches-ai/speaches:latest-cuda-12.6.3
     container_name: speaker-speaches
     ports:
       - "9828:8000"
@@ -44,8 +44,18 @@ services:
     environment:
       - HF_HOME=/home/ubuntu/.cache/huggingface
       - WHISPER__MODEL=${WHISPER_MODEL:-Systran/faster-whisper-small}
+      - WHISPER__INFERENCE_DEVICE=cuda
+      - WHISPER__COMPUTE_TYPE=float16
       - LOOPBACK_HOST_URL=http://speaches:8000
-      - 'UNSTABLE_ORT_OPTS__EXCLUDE_PROVIDERS=["CUDAExecutionProvider","TensorrtExecutionProvider"]'
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     restart: unless-stopped
 
   llama-model-fetch:
