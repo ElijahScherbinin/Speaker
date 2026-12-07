@@ -1,8 +1,4 @@
-import {
-  computeAudioFrameRms,
-  METER_FULL_SCALE_RMS,
-  smoothVoiceLevel,
-} from '../utils/SilenceDetectorUtils';
+import { computeAudioFrameRms, smoothVoiceLevel } from '../utils/SilenceDetectorUtils';
 import {
   concatenateAudioFrames,
   encodePcm16ToWav,
@@ -33,7 +29,6 @@ export class SpeechCaptureService {
   private isFinalizationInFlight = false;
   private recordingStartedAtMs = 0;
   private readonly maxUtteranceDurationMs: number;
-  private recordingSilenceThreshold = 0;
   private captureHandlers: SpeechCaptureHandlers | null = null;
 
   constructor(maxUtteranceDurationMs: number = DEFAULT_MAX_UTTERANCE_DURATION_MS) {
@@ -50,10 +45,6 @@ export class SpeechCaptureService {
 
   get currentVoiceLevel(): number {
     return this.smoothedVoiceLevel;
-  }
-
-  setMicrophoneSensitivity(sensitivityPercent: number): void {
-    this.recordingSilenceThreshold = (sensitivityPercent / 100) * METER_FULL_SCALE_RMS;
   }
 
   bindCaptureHandlers(captureHandlers: SpeechCaptureHandlers): void {
@@ -138,9 +129,6 @@ export class SpeechCaptureService {
       return;
     }
     this.captureHandlers.onRecordingElapsedMs(Date.now() - this.recordingStartedAtMs);
-    if (frameRms < this.recordingSilenceThreshold) {
-      return;
-    }
     this.utteranceRecordedAudioFrames.push(frameSamples);
     if (this.hasReachedUtteranceSampleLimit()) {
       this.captureHandlers.onUtteranceLimitReached();
