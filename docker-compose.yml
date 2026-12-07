@@ -56,8 +56,8 @@ services:
     volumes:
       - llm-models-cache:/models
     environment:
-      - LLM_MODEL_REPOSITORY_ID=${LLM_MODEL_REPOSITORY_ID:-google/gemma-4-E4B-it-qat-q4_0-gguf}
-      - LLM_MODEL_FILE_NAME=${LLM_MODEL_FILE_NAME:-gemma-4-E4B_q4_0-it.gguf}
+      - LLM_MODEL_REPOSITORY_ID=${LLM_MODEL_REPOSITORY_ID:-unsloth/gemma-4-E4B-it-GGUF}
+      - LLM_MODEL_FILE_NAME=${LLM_MODEL_FILE_NAME:-gemma-4-E4B-it-Q4_K_M.gguf}
     restart: "no"
 
   llama-server:
@@ -69,7 +69,7 @@ services:
       - llm-models-cache:/models
     command: >
       --host 0.0.0.0 --port 8080
-      --model /models/${LLM_MODEL_FILE_NAME:-gemma-4-E4B_q4_0-it.gguf}
+      --model /models/${LLM_MODEL_FILE_NAME:-gemma-4-E4B-it-Q4_K_M.gguf}
       --alias ${LLM_MODEL:-google/gemma-4-e4b}
       --ctx-size ${LLM_CONTEXT_SIZE:-8192}
       --cache-prompt
