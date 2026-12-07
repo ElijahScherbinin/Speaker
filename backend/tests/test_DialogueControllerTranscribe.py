@@ -38,7 +38,7 @@ def build_dialogue_controller() -> DialogueController:
     return DialogueController(
         dialogue_turn_service=DialogueTurnService(
             chat_completion_repository=ChatCompletionRepository(
-                base_url="http://lmstudio.test/v1", http_client=httpx.AsyncClient()
+                base_url="http://llm-server.test/v1", http_client=httpx.AsyncClient()
             ),
             application_config=application_config,
             tutor_prompt_service=TutorPromptService(),

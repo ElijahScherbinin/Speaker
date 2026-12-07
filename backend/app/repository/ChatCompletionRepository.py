@@ -10,7 +10,7 @@ from app.repository.ExternalServiceRepository import ExternalServiceRepository
 
 class ChatCompletionRepository(ExternalServiceRepository):
     def __init__(self, base_url: str, http_client: AsyncClient) -> None:
-        super().__init__(ServiceName.LM_STUDIO, base_url, http_client)
+        super().__init__(ServiceName.LLM_SERVER, base_url, http_client)
 
     async def complete_chat(
         self,
@@ -32,10 +32,10 @@ class ChatCompletionRepository(ExternalServiceRepository):
         response.raise_for_status()
         choices = response.json().get("choices", [])
         if not choices:
-            raise ValueError("LM Studio returned no choices")
+            raise ValueError("LLM server returned no choices")
         message_content = choices[0].get("message", {}).get("content")
         if not isinstance(message_content, str):
-            raise ValueError("LM Studio returned an empty message content")
+            raise ValueError("LLM server returned an empty message content")
         return message_content
 
     async def stream_chat_completion(

@@ -1,15 +1,12 @@
 # Speaker
 
 Fully local web application for spoken English practice with an AI tutor.
-Browser microphone → STT (Speaches / faster-whisper) → LLM (LM Studio) →
+Browser microphone → STT (Speaches / faster-whisper) → LLM (llama.cpp server) →
 TTS (Speaches / Kokoro). No cloud services are involved.
 
 ## Prerequisites
 
 - Windows with WSL2 (Ubuntu), Docker Engine inside WSL.
-- LM Studio on Windows with an instruct model loaded.
-  In LM Studio: Settings → Developer → enable the server and
-  "Serve on Local Network".
 
 ## First Run
 
@@ -22,23 +19,30 @@ cd /home/main/speacker
 cp .env.example .env
 ```
 
-Then set `LMSTUDIO_BASE_URL` in `.env` to the WSL gateway IP (see
-[LMS Studio Address](#lm-studio-address)), and start:
+Start the stack (defaults in `.env.example` already point the backend at the
+in-stack LLM server):
 
 ```bash
 docker compose build
 docker compose up -d
 ```
 
-On the first start a helper container (`speaches-preload`) waits for the
-Speaches service, downloads the Whisper STT and Kokoro TTS models into the
-`hf-hub-cache` volume and warms them with a tiny request, so the app is usable
-right after startup. On later starts it exits almost immediately (models are
-already downloaded). The only model not managed this way is the LLM you load
-in LM Studio yourself.
+On the first start helper containers prepare the models:
+
+- `llama-model-fetch` downloads the default LLM GGUF
+  (`google/gemma-4-E4B-it-qat-q4_0-gguf`, ~4.8 GB) into the `llm-models-cache`
+  volume, then `llama-server` (llama.cpp) serves it as an OpenAI-compatible API
+  on port 8081.
+- `speaches-preload` waits for the Speaches service, downloads the Whisper STT
+  and Kokoro TTS models into the `hf-hub-cache` volume and warms them with a
+  tiny request.
+
+Both helpers exit almost immediately on later starts (models are already
+downloaded).
 
 - Frontend: http://localhost:8080
 - Backend API: http://localhost:8000/api/health
+- LLM server: http://localhost:8081 (OpenAI-compatible `/v1`)
 - Speaches: http://localhost:9828/health
 
 ## Updating
@@ -60,7 +64,7 @@ docker compose up -d
    and drops low-confidence hallucinated segments (third-language output).
 3. Check or edit the recognized text and press **Send** (or Enter) to deliver
    it to the tutor.
-4. The LLM in LM Studio streams a tutor reply sentence by sentence.
+4. The LLM server (llama.cpp) streams a tutor reply sentence by sentence.
 5. Every finished sentence is synthesized by Kokoro TTS and played back.
    Pressing **Mute** interrupts the tutor at any time.
 6. In **strict** correction mode every sent phrase is additionally analyzed,
@@ -78,16 +82,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\smoke-check.ps1
 It checks backend health, frontend availability, WAV transcription, a streamed
 tutor turn and speech synthesis, printing PASS/FAIL per step.
 
-## LM Studio Address
+## Changing the LLM Model
 
-Containers reach LM Studio through `host.docker.internal`, which resolves to
-the WSL gateway IP. If `GET /api/health` shows `lmstudio: down`, check that the
-LM Studio server is running and "Serve on Local Network" is enabled, then
-update `LMSTUDIO_BASE_URL` in `.env` if the gateway IP changed:
+The LLM runs as the `llama-server` container (llama.cpp, CPU build). To use a
+different GGUF model, set in `.env`:
 
 ```bash
-ip route show default
+LLM_MODEL_REPOSITORY_ID=<hf repo id with GGUF weights>
+LLM_MODEL_FILE_NAME=<gguf file name inside the repo>
 ```
+
+then run `docker compose up -d llama-model-fetch llama-server`. The fetcher
+downloads the file into the `llm-models-cache` volume and the server reloads it.
 
 ## Quality Gates
 
@@ -100,24 +106,26 @@ cd frontend && npm install && npm run lint && npm run typecheck && npm test
 
 ## FAQ
 
-**`lmstudio: down` in `/api/health`.**
-The LM Studio server is not reachable. Make sure it is running with
-"Serve on Local Network" enabled. Containers reach it through
-`host.docker.internal` (the WSL gateway IP), which can change after a WSL
-restart — update `LMSTUDIO_BASE_URL` in `.env` and run
-`docker compose up -d backend` again.
+**`llama-server: down` in `/api/health`.**
+The LLM container is still loading the model into RAM (~4.8 GB) or the fetch
+container is still downloading it. Check `docker compose logs -f llama-server`
+and `docker compose logs -f llama-model-fetch`. The first load can take a
+minute; after that the server stays ready.
 
 **Ports.**
-Frontend is published on `8080`, backend on `8000`, Speaches on `9828`.
+Frontend is published on `8080`, backend on `8000`, LLM server on `8081`,
+Speaches on `9828`.
 If a port is taken, change the left side of the `ports:` mapping in
 `docker-compose.yml` (and `VITE_API_BASE_URL` if the backend port changed).
 
 **Whisper/Kokoro model cache.**
 Models are downloaded into the `hf-hub-cache` Docker volume automatically by
 the `speaches-preload` helper container on every `docker compose up -d`.
-Deleting the volume (`docker compose down -v`) forces a re-download on the
-next start; on slow connections let the helper container finish (watch it with
-`docker compose logs -f speaches-preload`) before using the app.
+The LLM GGUF lives in the `llm-models-cache` volume, fetched by
+`llama-model-fetch`. Deleting a volume (`docker compose down -v`) forces a
+re-download on the next start; on slow connections let the helper containers
+finish (watch them with `docker compose logs -f llama-model-fetch
+speaches-preload`) before using the app.
 
 **GPU.**
 The default Speaches image is CPU-only (`latest-cpu`). For faster

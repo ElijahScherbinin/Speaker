@@ -14,18 +14,18 @@ from app.service.DialogueTurnService import DialogueTurnService
 from app.service.TutorPromptService import TutorPromptService
 
 TEST_LLM_TEMPERATURE: float = 0.7
-TEST_CHAT_COMPLETIONS_URL = "http://lmstudio.test/v1/chat/completions"
+TEST_CHAT_COMPLETIONS_URL = "http://llm-server.test/v1/chat/completions"
 
 
 def build_dialogue_turn_service() -> DialogueTurnService:
     http_client = httpx.AsyncClient()
     chat_completion_repository = ChatCompletionRepository(
-        base_url="http://lmstudio.test/v1", http_client=http_client
+        base_url="http://llm-server.test/v1", http_client=http_client
     )
     return DialogueTurnService(
         chat_completion_repository=chat_completion_repository,
         application_config=ApplicationConfig(
-            lmstudio_base_url="http://lmstudio.test/v1",
+            llm_base_url="http://llm-server.test/v1",
             llm_model="test-model",
             llm_temperature=TEST_LLM_TEMPERATURE,
             request_timeout_seconds=30.0,

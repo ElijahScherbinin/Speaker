@@ -7,19 +7,18 @@ services:
     volumes:
       - sessions-data:/data
     environment:
-      - LMSTUDIO_BASE_URL=${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://llama-server:8080/v1}
       - SPEACHES_BASE_URL=http://speaches:8000/v1
       - WHISPER_MODEL=${WHISPER_MODEL:-Systran/faster-whisper-small}
       - TTS_MODEL=${TTS_MODEL:-speaches-ai/Kokoro-82M-v1.0-ONNX}
       - TTS_VOICE=${TTS_VOICE:-af_heart}
       - LLM_MODEL=${LLM_MODEL:-google/gemma-4-e4b}
       - LLM_TEMPERATURE=${LLM_TEMPERATURE:-0.7}
-      - REQUEST_TIMEOUT_SECONDS=${REQUEST_TIMEOUT_SECONDS:-30}
+      - REQUEST_TIMEOUT_SECONDS=${REQUEST_TIMEOUT_SECONDS:-120}
       - CORS_ALLOW_ORIGINS=${CORS_ALLOW_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       - speaches
+      - llama-server
     restart: unless-stopped
 
   frontend:
@@ -49,6 +48,36 @@ services:
       - 'UNSTABLE_ORT_OPTS__EXCLUDE_PROVIDERS=["CUDAExecutionProvider","TensorrtExecutionProvider"]'
     restart: unless-stopped
 
+  llama-model-fetch:
+    build:
+      context: ./scripts
+      dockerfile: Dockerfile.fetch
+    container_name: speaker-llama-model-fetch
+    volumes:
+      - llm-models-cache:/models
+    environment:
+      - LLM_MODEL_REPOSITORY_ID=${LLM_MODEL_REPOSITORY_ID:-google/gemma-4-E4B-it-qat-q4_0-gguf}
+      - LLM_MODEL_FILE_NAME=${LLM_MODEL_FILE_NAME:-gemma-4-E4B_q4_0-it.gguf}
+    restart: "no"
+
+  llama-server:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: speaker-llama-server
+    ports:
+      - "8081:8080"
+    volumes:
+      - llm-models-cache:/models
+    command: >
+      --host 0.0.0.0 --port 8080
+      --model /models/${LLM_MODEL_FILE_NAME:-gemma-4-E4B_q4_0-it.gguf}
+      --alias ${LLM_MODEL:-google/gemma-4-e4b}
+      --ctx-size ${LLM_CONTEXT_SIZE:-8192}
+      --cache-prompt
+    depends_on:
+      llama-model-fetch:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   speaches-preload:
     build:
       context: ./scripts
@@ -65,4 +94,5 @@ services:
 
 volumes:
   hf-hub-cache:
+  llm-models-cache:
   sessions-data:

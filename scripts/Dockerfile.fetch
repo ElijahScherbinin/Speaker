@@ -1,0 +1,9 @@
+FROM python:3.12-alpine
+
+WORKDIR /fetch
+
+RUN pip install --no-cache-dir huggingface_hub
+
+COPY fetch-llm-model.py /fetch/fetch-llm-model.py
+
+ENTRYPOINT ["python", "/fetch/fetch-llm-model.py"]

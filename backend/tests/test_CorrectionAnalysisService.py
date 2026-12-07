@@ -13,7 +13,7 @@ from app.model.TutorLevel import TutorLevel
 from app.repository.ChatCompletionRepository import ChatCompletionRepository
 from app.service.CorrectionAnalysisService import CorrectionAnalysisService
 
-TEST_CHAT_COMPLETIONS_URL = "http://lmstudio.test/v1/chat/completions"
+TEST_CHAT_COMPLETIONS_URL = "http://llm-server.test/v1/chat/completions"
 TEST_HTTP_STATUS_OK: int = 200
 EXPECTED_RETRY_CALL_COUNT: int = 2
 EXPECTED_SINGLE_CALL_COUNT: int = 1
@@ -22,12 +22,12 @@ EXPECTED_SINGLE_CALL_COUNT: int = 1
 def build_correction_analysis_service() -> CorrectionAnalysisService:
     http_client = httpx.AsyncClient()
     chat_completion_repository = ChatCompletionRepository(
-        base_url="http://lmstudio.test/v1", http_client=http_client
+        base_url="http://llm-server.test/v1", http_client=http_client
     )
     return CorrectionAnalysisService(
         chat_completion_repository=chat_completion_repository,
         application_config=ApplicationConfig(
-            lmstudio_base_url="http://lmstudio.test/v1",
+            llm_base_url="http://llm-server.test/v1",
             llm_model="test-model",
             request_timeout_seconds=30.0,
         ),

@@ -1,7 +1,8 @@
 # Правила разработки проекта Speaker
 
 Приложение для тренировки разговорного английского: браузерный фронтенд (TS) + FastAPI-бэкенд,
-LLM в LM Studio, STT/TTS в Speaches. Правила обязательны для всего кода в репозитории.
+LLM — llama.cpp server в docker compose, STT/TTS в Speaches. Правила обязательны
+для всего кода в репозитории.
 
 ## 0. Язык работы агента
 
@@ -27,7 +28,8 @@ controller → service → repository (внешние API, хранилища)
   - Frontend: обработчики событий UI, оркестрация компонентов.
 - **service** — бизнес-логика: сценарий диалога, разбиение текста на предложения,
   управление сессиями, правила «репетитора».
-- **repository** — доступ к данным и внешним системам: HTTP-клиенты к LM Studio и Speaches,
+- **repository** — доступ к данным и внешним системам: HTTP-клиенты к llama-server
+  и Speaches,
   локальное хранилище истории. Единственное место, которое знает про внешние API.
 - **dto** — объекты передачи между слоями и по сети: Pydantic-модели (backend),
   интерфейсы/типы (frontend). Только данные, без поведения.
@@ -169,7 +171,7 @@ frontend/src/
 - Коммит делается только после прохождения чек-листа ниже и полного набора проверок.
 - Формат сообщения коммита (Conventional Commits):
   `<тип>(<область>): <описание в императиве, по-английски>` —
-  `feat(backend): stream chat completions from LM Studio`,
+  `feat(backend): stream chat completions from the llama server`,
   `fix(frontend): stop TTS queue on interrupt`,
   `docs: add implementation plan`.
   Типы: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`.
@@ -194,11 +196,10 @@ frontend/src/
 - Все операции docker compose выполняются из `/home/main/speacker`. Не смешивать
   стеки: рабочий volume моделей — `speacker_hf-hub-cache`, создаваемый каталогом
   деплоя; старые volumes других каталогов не подключать.
-- `.env` в `/home/main/speacker` создаётся из `.env.example`; `LMSTUDIO_BASE_URL`
-  должен указывать на шлюз WSL (`ip route show default`), поскольку LM Studio
-  работает на Windows-хосте.
+- `.env` в `/home/main/speacker` создаётся из `.env.example`; `LLM_BASE_URL`
+  указывает на внутрисетевой сервис `llama-server` compose-стека.
 - Проверка развёртывания: `scripts/smoke-check.ps1` против запущенного стека —
-  все шаги PASS; `/api/health` должен показывать `lmstudio: up` и `speaches: up`.
+  все шаги PASS; `/api/health` должен показывать `llama-server: up` и `speaches: up`.
 
 ## Чек-лист перед коммитом
 

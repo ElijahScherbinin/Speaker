@@ -1,7 +1,7 @@
 # План реализации проекта Speaker
 
 Приложение для тренировки разговорного английского: пользователь говорит в микрофон,
-речь локально распознаётся (STT), отправляется в LLM (LM Studio), ответ стримится
+речь локально распознаётся (STT), отправляется в LLM (llama.cpp server), ответ стримится
 в интерфейс и озвучивается (TTS). Всё полностью локально.
 
 Правила кода — в [AGENTS.md](AGENTS.md). План дополняет их: что строим, в каком порядке,
@@ -17,7 +17,7 @@
 **В рамки входит:**
 - браузерный интерфейс: запись микрофона, история диалога, озвучка ответов;
 - STT/TTS через Speaches (faster-whisper + Kokoro) в Docker;
-- LLM через LM Studio на хосте (OpenAI-совместимый API);
+- LLM через llama.cpp server в docker compose (OpenAI-совместимый API);
 - стриминг ответа + озвучка по предложениям (низкая задержка);
 - режимы репетитора: уровень языка, сценарии, разбор ошибок;
 - история сессий в браузере (localStorage);
@@ -44,7 +44,7 @@
 ▼
 FastAPI backend (Docker :8000)
 │  SpeechTranscriptionRepository ──► Speaches :9828 /v1/audio/transcriptions
-│  ChatCompletionRepository ──────► LM Studio (host.docker.internal:1234/v1)
+│  ChatCompletionRepository ──────► llama-server (llama.cpp, :8081 → 8080/v1)
 │  SpeechSynthesisRepository ─────► Speaches :9828 /v1/audio/speech
 ▼
 Speaches (Docker :9828) — faster-whisper STT + Kokoro TTS, кэш моделей в volume
@@ -73,7 +73,7 @@ Speaches (Docker :9828) — faster-whisper STT + Kokoro TTS, кэш моделе
 | Линт/формат frontend | ESLint, Prettier (2 пробела, одинарные кавычки, `;`, ширина 100) |
 | Тесты frontend | Vitest |
 | STT/TTS | Speaches (`ghcr.io/speaches-ai/speaches`) |
-| LLM | LM Studio на хосте (Llama 3.1 8B Instruct Q4 или Qwen 2.5 7B Instruct) |
+| LLM | llama.cpp server (`ghcr.io/ggml-org/llama.cpp:server`), GGUF из volume |
 | Развёртывание | docker compose (backend + frontend + speaches) |
 | Среда развёртывания | WSL2 Ubuntu 26.04 (Docker Engine 29 + Compose 2.40 внутри WSL) |
 
@@ -90,7 +90,7 @@ Speaches (Docker :9828) — faster-whisper STT + Kokoro TTS, кэш моделе
 
 | Метод | Путь | Вход | Выход |
 |---|---|---|---|
-| GET | `/api/health` | — | статус LM Studio / Speaches |
+| GET | `/api/health` | — | статус llama-server / Speaches |
 | POST | `/api/dialogue/transcribe` | multipart: аудио WAV | `TranscriptionResultDto` |
 | POST | `/api/dialogue/turn/stream` | `DialogueTurnRequestDto` | SSE: `token` / `done` события |
 | POST | `/api/dialogue/synthesize` | `SynthesisRequestDto` | `audio/mpeg` |
@@ -122,7 +122,7 @@ Frontend (TS-интерфейсы): зеркальные `*.dto.ts`.
 Speaker/
   AGENTS.md                      # правила кода
   PLAN.md                        # этот план
-  README.md                      # запуск, настройка LM Studio
+  README.md                      # запуск, настройка LLM-сервиса
   docker-compose.yml
   backend/
     Dockerfile
@@ -142,7 +142,7 @@ Speaker/
         CorrectionAnalysisService.py
       repository/
         BaseHttpClient.py        # общий httpx-клиент (таймауты, ретраи)
-        ChatCompletionRepository.py      # LM Studio
+        ChatCompletionRepository.py      # llama-server
         SpeechTranscriptionRepository.py # Speaches STT
         SpeechSynthesisRepository.py     # Speaches TTS
       dto/                       # pydantic-модели транспорта
@@ -178,7 +178,7 @@ Speaker/
         SilenceDetectorUtils.ts  # RMS-детекция конца фразы
       view/                      # DOM-компоненты (index.html + модули разметки)
   scripts/
-    smoke-check.ps1              # проверка доступности LM Studio/Speaches
+    smoke-check.ps1              # проверка доступности llama-server/Speaches
 ```
 
 Примечание: frontend — только TypeScript (`.ts`); строка
@@ -196,32 +196,26 @@ controller — зависимости направлены вниз.
 ### Этап 0. Инфраструктура и скелет (0,5–1 день)
 
 **Задачи:**
-1. `docker-compose.yml`: `backend` (:8000), `frontend` (dev-server Vite :5173),
-   `speaches` (:9828), volume под кэш HuggingFace, `extra_hosts` для
-   `host.docker.internal`.
+1. `docker-compose.yml`: `backend` (:8000), `frontend` (:8080), `speaches` (:9828),
+   `llama-server` (:8081), volumes для кэша HuggingFace и GGUF-моделей.
 2. Backend-скелет: `main.py` с композицией зависимостей (конструкторное DI,
    без глобальных синглтонов), `ApplicationConfig` из env, `HealthController`
-   c реальной проверкой LM Studio и Speaches.
+   c реальной проверкой llama-server и Speaches.
 3. Frontend-скелет: Vite + strict TS, ESLint/Prettier по AGENTS.md, пустые каталоги
    слоёв, страница-заглушка.
 4. `pyproject.toml` (ruff, mypy strict, pytest), vitest.
-5. `README.md`: установка LM Studio, включение сервера, первый запуск compose.
+5. `README.md`: описание LLM-сервиса compose, первый запуск compose.
 
 **DoD:**
 - `docker compose up` поднимает все три сервиса; `GET /api/health` возвращает
   статусы обоих внешних сервисов;
 - `ruff check`, `mypy`, `eslint`, `prettier --check` — чисто;
-- в LM Studio загружена модель, из контейнера бэкенда она доступна.
+- llama-server в compose загружает модель и доступен бэкенду по внутрисетевому URL.
 
 **Примечание (WSL2):** деплой выполняется в WSL Ubuntu (Docker Engine установлен
-внутри WSL, не Docker Desktop). Команды compose запускаются из `/mnt/d/Development/LLM/Speaker`.
-Доступ к LM Studio — через IP шлюза WSL (`ip route show default`, сейчас `172.27.48.1`),
-не через `localhost`; `host.docker.internal` из Linux-контейнеров не работает
-без `extra_hosts: ["host.docker.internal:host-gateway"]` в compose.
-На 04.12.2026 LM Studio на `172.27.48.1:1234` из WSL недоступна — при старте этапа 0
-нужно проверить, что сервер LM Studio запущен и слушает на всех интерфейсах
-(Settings → Developer → «Serve on Local Network»), иначе использовать зеркалирование
-(natNetwork) или обновить IP шлюза.
+внутри WSL, не Docker Desktop). Команды compose запускаются из `/home/main/speacker`.
+LLM работает как сервис compose (`llama-server`), доступный бэкенду по
+внутрисетевому имени `http://llama-server:8080/v1`; публикация на хост — `8081`.
 
 ### Этап 1. MVP-цикл «нажал → сказал → услышал» (1–2 дня)
 
@@ -270,7 +264,7 @@ controller — зависимости направлены вниз.
 
 **Backend:**
 1. `ChatCompletionRepository.stream_chat_completion(...)` — async-генератор чанков
-   (SSE от LM Studio).
+   (SSE от llama-server).
 2. `DialogueController.turn_stream` — SSE-эндпоинт: события `token` (текст) и `done`.
 3. `dto/ChatCompletionChunkDto`.
 
@@ -325,7 +319,7 @@ controller — зависимости направлены вниз.
 2. `utils/SilenceDetectorUtils`: RMS-порог, ~1 с тишины → автоматический стоп
    записи; индикатор уровня микрофона.
 3. Индикаторы состояний: запись / распознавание / думает / говорит.
-4. Обработка ошибок: недоступен бэкенд/Speaches/LM Studio — понятные сообщения,
+4. Обработка ошибок: недоступен бэкенд/Speaches/llama-server — понятные сообщения,
    кнопка «повторить»; таймауты.
 5. Ограничение записи 30 с с предупреждением.
 
@@ -411,7 +405,7 @@ class DialogueTurnService:
 | Риск | Мера |
 |---|---|
 | Speaches плохо переваривает webm/ogg | WAV 16 kHz mono с этапа 4 (MVP терпит webm) |
-| LM Studio недоступна из контейнера | IP шлюза WSL из `ip route show default` как base_url + `extra_hosts: host-gateway`; проверка в `/api/health`; README |
+| llama-server не готов (загрузка модели) | health-проверка `/v1/models` в `/api/health`; ретраи с фронтенда; README FAQ |
 | Первый запуск качает модели (нет сети) | Кэш HF в compose-volume; документировать первичный прогон |
 | Автоплей аудио заблокирован браузером | Первый `play()` — по клику пользователя (кнопка «Start session») |
 | LLM возвращает кривой JSON в анализе ошибок | Регексы-извлечение + повторный запрос; дефолт «нет исправлений» |

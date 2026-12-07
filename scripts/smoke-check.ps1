@@ -51,19 +51,19 @@ Write-Host "=== Speaker smoke check ==="
 
 $healthResponseText = curl.exe -s --max-time 10 "$BackendBaseUrl/api/health"
 $healthIsReady = $false
-$lmStudioState = "unknown"
+$llmServerState = "unknown"
 $speachesState = "unknown"
 try {
     $healthReport = $healthResponseText | ConvertFrom-Json
     $healthIsReady = [bool]$healthReport.is_ready
     foreach ($healthService in $healthReport.services) {
-        if ($healthService.service_name -eq "lmstudio") { $lmStudioState = $healthService.state }
+        if ($healthService.service_name -eq "llama-server") { $llmServerState = $healthService.state }
         if ($healthService.service_name -eq "speaches") { $speachesState = $healthService.state }
     }
 } catch {
     $healthIsReady = $false
 }
-Add-CheckResult "health" $healthIsReady "lmstudio=$lmStudioState speaches=$speachesState"
+Add-CheckResult "health" $healthIsReady "llama-server=$llmServerState speaches=$speachesState"
 
 $frontendStatusCode = curl.exe -s -o NUL -w "%{http_code}" --max-time 10 $FrontendBaseUrl
 Add-CheckResult "frontend" ($frontendStatusCode -eq "200") "http_status=$frontendStatusCode"

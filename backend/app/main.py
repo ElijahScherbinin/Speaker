@@ -36,7 +36,7 @@ def compose_application() -> FastAPI:
     base_http_client = BaseHttpClient(application_config)
     shared_http_client = base_http_client.acquire_client()
     chat_completion_repository = ChatCompletionRepository(
-        base_url=application_config.lmstudio_base_url,
+        base_url=application_config.llm_base_url,
         http_client=shared_http_client,
     )
     speech_transcription_repository = SpeechTranscriptionRepository(

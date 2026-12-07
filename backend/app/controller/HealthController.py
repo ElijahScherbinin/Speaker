@@ -13,7 +13,7 @@ class HealthController:
             endpoint=self.read_health_report,
             methods=["GET"],
             response_model=HealthReportDto,
-            summary="Returns readiness of LM Studio and Speaches",
+            summary="Returns readiness of the LLM server and Speaches",
         )
         self.legacy_router = APIRouter(tags=["health"])
         self.legacy_router.add_api_route(

@@ -2,5 +2,5 @@ from enum import StrEnum
 
 
 class ServiceName(StrEnum):
-    LM_STUDIO = "lmstudio"
+    LLM_SERVER = "llama-server"
     SPEACHES = "speaches"
