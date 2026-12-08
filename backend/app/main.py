@@ -55,6 +55,7 @@ def compose_application() -> FastAPI:
     )
     health_service = HealthService(
         chat_completion_repository=chat_completion_repository,
+        speech_synthesis_repository=speech_synthesis_repository,
         speech_transcription_repository=speech_transcription_repository,
     )
     dialogue_turn_service = DialogueTurnService(
