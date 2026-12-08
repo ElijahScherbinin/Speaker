@@ -156,15 +156,7 @@ const renderCorrectionPanel = (corrections: readonly Correction[]): void => {
   }
 };
 
-const refreshSessionHistory = async (): Promise<void> => {
-  const dialogueSessions = await sessionHistoryService
-    .collectSessionHistory()
-    .catch((historyError: unknown) => {
-      setStatusText(
-        `Error: ${historyError instanceof Error ? historyError.message : historyError}`,
-      );
-      return [] as DialogueSession[];
-    });
+const renderSessionHistory = (dialogueSessions: readonly DialogueSession[]): void => {
   sessionHistoryElement.replaceChildren();
   for (const dialogueSession of dialogueSessions) {
     const sessionHistoryItem = document.createElement('div');
@@ -192,6 +184,18 @@ const refreshSessionHistory = async (): Promise<void> => {
     sessionHistoryItem.append(sessionOpenButton, sessionDeleteButton);
     sessionHistoryElement.append(sessionHistoryItem);
   }
+};
+
+const refreshSessionHistory = async (): Promise<void> => {
+  const dialogueSessions = await sessionHistoryService
+    .collectSessionHistory()
+    .catch((historyError: unknown) => {
+      setStatusText(
+        `Error: ${historyError instanceof Error ? historyError.message : historyError}`,
+      );
+      return [] as DialogueSession[];
+    });
+  renderSessionHistory(dialogueSessions);
 };
 
 const handleSessionHistoryItemDeleted = async (deletedSessionId: string): Promise<void> => {
@@ -294,7 +298,6 @@ const handleRewindClicked = (rewindMessageIndex: number): void => {
     return;
   }
   void persistCurrentSession();
-  void refreshSessionHistory();
   messageInput.value = rewindResult.removedMessage.text;
   messageInput.focus();
   setStatusText('Conversation rewound. Edit the message and send it again');
@@ -425,7 +428,6 @@ newSessionButton.addEventListener('click', () => {
   );
   renderChatHistory([]);
   renderCorrectionPanel([]);
-  void refreshSessionHistory();
   setStatusText('Session saved. New session started');
 });
 
@@ -460,9 +462,10 @@ const migrateLocalStorageSessionsToServer = async (): Promise<void> => {
 
 const restoreLatestSession = async (): Promise<void> => {
   await migrateLocalStorageSessionsToServer();
-  const restoredSession = (await sessionHistoryService.collectSessionHistory())[0];
+  const dialogueSessions = await sessionHistoryService.collectSessionHistory();
+  const restoredSession = dialogueSessions[0];
   if (restoredSession === undefined || restoredSession.messages.length === 0) {
-    await refreshSessionHistory();
+    renderSessionHistory(dialogueSessions);
     return;
   }
   sessionManagerService.restoreSession(restoredSession);
@@ -471,7 +474,7 @@ const restoreLatestSession = async (): Promise<void> => {
   dialogueChatController.setTutorLevel(levelSelect.value as TutorLevel);
   dialogueChatController.setTutorScenario(scenarioSelect.value as TutorScenario);
   setStatusText('Previous session restored');
-  await refreshSessionHistory();
+  renderSessionHistory(dialogueSessions);
 };
 
 void restoreLatestSession();
