@@ -107,6 +107,7 @@ services:
   whisper-server:
     image: ghcr.io/ggml-org/whisper.cpp:main-cuda
     container_name: speaker-whisper-server
+    entrypoint: /app/build/bin/whisper-server
     ports:
       - "8083:8080"
     volumes:
