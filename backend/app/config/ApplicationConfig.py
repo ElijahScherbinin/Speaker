@@ -7,9 +7,8 @@ class ApplicationConfig(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="", extra="ignore")
 
     llm_base_url: str = "http://llama-server:8080/v1"
-    speaches_base_url: str = "http://speaches:8000/v1"
-    whisper_model: str = "Systran/faster-whisper-small"
-    tts_model: str = "speaches-ai/Kokoro-82M-v1.0-ONNX"
+    tts_base_url: str = "http://llama-tts-server:8080/v1"
+    stt_base_url: str = "http://whisper-server:8080"
     tts_voice: str = "af_heart"
     speech_speed: float = 1.0
     llm_model: str = "lmstudio-community/gemma-4-E4B-it-GGUF"

@@ -1,8 +1,8 @@
 # Speaker
 
 Fully local web application for spoken English practice with an AI tutor.
-Browser microphone → STT (Speaches / faster-whisper) → LLM (llama.cpp server) →
-TTS (Speaches / Kokoro). No cloud services are involved.
+Browser microphone → STT (whisper.cpp server / whisper) → LLM (llama.cpp server) →
+TTS (llama.cpp server / Kokoro). No cloud services are involved.
 
 ## Prerequisites
 
@@ -27,15 +27,19 @@ docker compose build
 docker compose up -d
 ```
 
-On the first start helper containers prepare the models:
+On the first start the helper container prepares the models:
 
-- `llama-model-fetch` downloads the default LLM GGUF
-  (`lmstudio-community/gemma-4-E4B-it-GGUF`, `gemma-4-E4B-it-Q4_K_M.gguf`,
-  ~5.0 GB) into the `llm-models-cache` volume, then `llama-server` (llama.cpp)
-  serves it as an OpenAI-compatible API on port 8081.
-- `speaches-preload` waits for the Speaches service, downloads the Whisper STT
-  and Kokoro TTS models into the `hf-hub-cache` volume and warms them with a
-  tiny request.
+- `llama-model-fetch` downloads the LLM GGUF
+  (`lmstudio-community/gemma-4-E4B-it-GGUF`, ~5.0 GB), the Kokoro TTS GGUF
+  (`ggml-org/Kokoro-82M-GGUF`, ~270 MB) and the Whisper ggml model (`small`,
+  ~466 MB) into the `speech-models-cache` volume, renaming them to the fixed
+  file names `llm-model.gguf`, `kokoro-model.gguf`, `kokoro-mmproj.gguf` and
+  `whisper-model.bin`.
+- `llama-server` (llama.cpp) serves the LLM as an OpenAI-compatible API on port
+  8081, `llama-tts-server` serves Kokoro TTS on port 8082, `whisper-server`
+  (whisper.cpp) serves STT on port 8083.
+- `speech-preload` waits for the TTS and STT servers and warms both models
+  with a tiny request.
 
 Both helpers exit almost immediately on later starts (models are already
 downloaded).
@@ -43,7 +47,8 @@ downloaded).
 - Frontend: http://localhost:8080
 - Backend API: http://localhost:8000/api/health
 - LLM server: http://localhost:8081 (OpenAI-compatible `/v1`)
-- Speaches: http://localhost:9828/health
+- TTS server: http://localhost:8082 (`/v1/audio/speech`)
+- STT server: http://localhost:8083 (`/inference`)
 
 ## Updating
 
@@ -65,8 +70,8 @@ docker compose up -d
 3. Check or edit the recognized text and press **Send** (or Enter) to deliver
    it to the tutor.
 4. The LLM server (llama.cpp) streams a tutor reply sentence by sentence.
-5. Every finished sentence is synthesized by Kokoro TTS and played back.
-   Pressing **Mute** interrupts the tutor at any time.
+5. Every finished sentence is synthesized by Kokoro TTS (llama.cpp) and played
+   back. Pressing **Mute** interrupts the tutor at any time.
 6. In **strict** correction mode every sent phrase is additionally analyzed,
    and mistakes appear in the corrections panel.
 7. The latest session is stored in `localStorage` and restored on reload.
@@ -93,9 +98,9 @@ LLM_MODEL=<hf repo id with single-file GGUF weights>
 
 The fetcher picks the best single-file quantization automatically
 (Q4_K_M, then Q4_K_S, Q4_0, Q5_K_M, ...) and stores it as a fixed
-`model.gguf` in the `llm-models-cache` volume; the same `LLM_MODEL` value is
-used as the model alias by the backend and `llama-server`. After changing it
-run `docker compose up -d llama-model-fetch llama-server`.
+`llm-model.gguf` in the `speech-models-cache` volume; the same `LLM_MODEL`
+value is used as the model alias by the backend and `llama-server`. After
+changing it run `docker compose up -d llama-model-fetch llama-server`.
 
 ## Quality Gates
 
@@ -116,23 +121,24 @@ minute; after that the server stays ready.
 
 **Ports.**
 Frontend is published on `8080`, backend on `8000`, LLM server on `8081`,
-Speaches on `9828`.
+TTS server on `8082`, STT server on `8083`.
 If a port is taken, change the left side of the `ports:` mapping in
 `docker-compose.yml` (and `VITE_API_BASE_URL` if the backend port changed).
 
-**Whisper/Kokoro model cache.**
-Models are downloaded into the `hf-hub-cache` Docker volume automatically by
-the `speaches-preload` helper container on every `docker compose up -d`.
-The LLM GGUF lives in the `llm-models-cache` volume, fetched by
-`llama-model-fetch`. Deleting a volume (`docker compose down -v`) forces a
-re-download on the next start; on slow connections let the helper containers
-finish (watch them with `docker compose logs -f llama-model-fetch
-speaches-preload`) before using the app.
+**Model cache.**
+All models are downloaded into the `speech-models-cache` Docker volume
+automatically by the `llama-model-fetch` helper container on every
+`docker compose up -d`. Deleting the volume (`docker compose down -v`) forces
+a re-download on the next start; on slow connections let the helper container
+finish (watch it with `docker compose logs -f llama-model-fetch`) before
+using the app.
 
 **GPU.**
-The default Speaches image is CPU-only (`latest-cpu`). For faster
-transcription run a CUDA Speaches image and a GPU-enabled Docker setup;
-nothing else in the project depends on the device type.
+The `llama-server`, `llama-tts-server` and `whisper-server` containers request
+all GPUs through the NVIDIA device plugin. For CPU-only hosts remove the
+`deploy.resources` blocks and switch the images to `ghcr.io/ggml-org/llama.cpp:server`
+and `ghcr.io/ggml-org/whisper.cpp:main`; nothing else in the project depends
+on the device type.
 
 **Browser support.**
 Voice capture uses the AudioWorklet API. Chrome and Edge are the target

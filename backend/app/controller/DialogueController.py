@@ -86,7 +86,6 @@ class DialogueController:
                     recorded_audio_bytes=recorded_audio_bytes,
                     recorded_audio_file_name=recorded_audio.filename or "recorded-audio.wav",
                     recorded_audio_content_type=recorded_audio.content_type or "audio/wav",
-                    whisper_model=self._application_config.whisper_model,
                     transcription_language=transcription_language,
                 )
             )
@@ -158,7 +157,6 @@ class DialogueController:
     ) -> Response:
         synthesized_speech_bytes = await self._speech_synthesis_repository.synthesize_speech(
             spoken_text=speech_synthesis_request_dto.text,
-            tts_model=self._application_config.tts_model,
             tts_voice=self._application_config.tts_voice,
             speech_speed=self._application_config.speech_speed,
         )

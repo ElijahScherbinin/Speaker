@@ -16,29 +16,24 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
     UPSTREAM_TIMEOUT_STATUSES: tuple[int, ...] = (408, 429)
 
     def __init__(self, base_url: str, http_client: httpx.AsyncClient) -> None:
-        super().__init__(ServiceName.SPEACHES, base_url, http_client)
+        super().__init__(ServiceName.STT_SERVER, base_url, http_client)
 
     async def transcribe_recorded_audio(
         self,
         recorded_audio_bytes: bytes,
         recorded_audio_file_name: str,
         recorded_audio_content_type: str,
-        whisper_model: str,
         transcription_language: TranscriptionLanguage,
     ) -> TranscriptionResult:
-        request_language_code = self._obtain_request_language_code(transcription_language)
         transcription_form_data: dict[str, str] = {
-            "model": whisper_model,
             "response_format": "verbose_json",
-            "condition_on_previous_text": "false",
+            "language": self._obtain_request_language_code(transcription_language),
         }
-        if request_language_code is not None:
-            transcription_form_data["language"] = request_language_code
-        else:
+        if transcription_language == TranscriptionLanguage.AUTO:
             transcription_form_data["prompt"] = BILINGUAL_PROMPT_TEXT
         try:
             response = await self._http_client.post(
-                f"{self._base_url}/audio/transcriptions",
+                f"{self._base_url}/inference",
                 files={
                     "file": (
                         recorded_audio_file_name,
@@ -58,11 +53,7 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
             raise self._build_status_error(status_error) from status_error
         return self._parse_transcription_result(response_payload)
 
-    def _obtain_request_language_code(
-        self, transcription_language: TranscriptionLanguage
-    ) -> str | None:
-        if transcription_language == TranscriptionLanguage.AUTO:
-            return None
+    def _obtain_request_language_code(self, transcription_language: TranscriptionLanguage) -> str:
         return transcription_language.value
 
     def _parse_transcription_result(self, response_payload: object) -> TranscriptionResult:
@@ -111,14 +102,14 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
 
     def _build_timeout_error(self) -> ExternalServiceError:
         return ExternalServiceError(
-            service_name=ServiceName.SPEACHES.value,
+            service_name=ServiceName.STT_SERVER.value,
             failure_kind=ExternalServiceFailureKind.UPSTREAM_TIMEOUT,
-            detail="Speaches did not respond in time",
+            detail="Whisper server did not respond in time",
         )
 
     def _build_unavailable_error(self, transport_error: httpx.HTTPError) -> ExternalServiceError:
         return ExternalServiceError(
-            service_name=ServiceName.SPEACHES.value,
+            service_name=ServiceName.STT_SERVER.value,
             failure_kind=ExternalServiceFailureKind.UPSTREAM_UNAVAILABLE,
             detail=str(transport_error)[:MAX_SEGMENT_DETAIL_LENGTH],
         )
@@ -132,17 +123,17 @@ class SpeechTranscriptionRepository(ExternalServiceRepository):
         else:
             failure_kind = ExternalServiceFailureKind.UPSTREAM_UNAVAILABLE
         return ExternalServiceError(
-            service_name=ServiceName.SPEACHES.value,
+            service_name=ServiceName.STT_SERVER.value,
             failure_kind=failure_kind,
             detail=status_error.response.text[:MAX_SEGMENT_DETAIL_LENGTH],
         )
 
     def _build_bad_response_error(self) -> ExternalServiceError:
         return ExternalServiceError(
-            service_name=ServiceName.SPEACHES.value,
+            service_name=ServiceName.STT_SERVER.value,
             failure_kind=ExternalServiceFailureKind.UPSTREAM_BAD_RESPONSE,
-            detail="Speaches returned no transcription text",
+            detail="Whisper server returned no transcription text",
         )
 
     def _build_health_url(self) -> str:
-        return f"{self._base_url.split('/v1')[0]}/health"
+        return f"{self._base_url}/health"

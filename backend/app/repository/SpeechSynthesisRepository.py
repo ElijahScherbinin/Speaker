@@ -6,12 +6,11 @@ from app.repository.ExternalServiceRepository import ExternalServiceRepository
 
 class SpeechSynthesisRepository(ExternalServiceRepository):
     def __init__(self, base_url: str, http_client: AsyncClient) -> None:
-        super().__init__(ServiceName.SPEACHES, base_url, http_client)
+        super().__init__(ServiceName.TTS_SERVER, base_url, http_client)
 
     async def synthesize_speech(
         self,
         spoken_text: str,
-        tts_model: str,
         tts_voice: str,
         speech_speed: float,
     ) -> bytes:
@@ -19,7 +18,6 @@ class SpeechSynthesisRepository(ExternalServiceRepository):
             f"{self._base_url}/audio/speech",
             json={
                 "input": spoken_text,
-                "model": tts_model,
                 "voice": tts_voice,
                 "response_format": "wav",
                 "speed": speech_speed,

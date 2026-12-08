@@ -16,7 +16,7 @@ from app.service.DialogueTurnService import DialogueTurnService
 from app.service.TranscriptionLanguageService import TranscriptionLanguageService
 from app.service.TutorPromptService import TutorPromptService
 
-TEST_TRANSCRIPTIONS_URL = "http://speaches.test/v1/audio/transcriptions"
+TEST_TRANSCRIPTIONS_URL = "http://whisper.test/inference"
 TEST_WAV_BYTES = b"RIFF" + b"\x00" * 4 + b"WAVE" + b"\x00" * 44
 TEST_INVALID_RECORDING_STATUS = 400
 TEST_UPSTREAM_UNAVAILABLE_STATUS = 502
@@ -25,14 +25,14 @@ TEST_UPSTREAM_TIMEOUT_STATUS = 504
 
 def build_transcription_repository() -> SpeechTranscriptionRepository:
     return SpeechTranscriptionRepository(
-        base_url="http://speaches.test/v1", http_client=httpx.AsyncClient()
+        base_url="http://whisper.test", http_client=httpx.AsyncClient()
     )
 
 
 def build_dialogue_controller() -> DialogueController:
     application_config = ApplicationConfig(
-        speaches_base_url="http://speaches.test/v1",
-        whisper_model="test-whisper",
+        stt_base_url="http://whisper.test",
+        tts_base_url="http://tts.test/v1",
         request_timeout_seconds=30.0,
     )
     return DialogueController(
@@ -45,7 +45,7 @@ def build_dialogue_controller() -> DialogueController:
         ),
         speech_transcription_repository=build_transcription_repository(),
         speech_synthesis_repository=SpeechSynthesisRepository(
-            base_url="http://speaches.test/v1", http_client=httpx.AsyncClient()
+            base_url="http://tts.test/v1", http_client=httpx.AsyncClient()
         ),
         application_config=application_config,
         transcription_language_service=TranscriptionLanguageService(),
@@ -133,7 +133,8 @@ class TestTranscribeRecordedAudioValidation:
         sent_request = transcriptions_route.calls.last.request
         sent_body_bytes = sent_request.read()
         assert b'name="prompt"' in sent_body_bytes
-        assert b'name="language"' not in sent_body_bytes
+        assert b'name="model"' not in sent_body_bytes
+        assert b'name="language"\r\n\r\nauto' in sent_body_bytes
 
 
 class TestTranscribeUpstreamFailures:

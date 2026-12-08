@@ -40,11 +40,11 @@ def compose_application() -> FastAPI:
         http_client=shared_http_client,
     )
     speech_transcription_repository = SpeechTranscriptionRepository(
-        base_url=application_config.speaches_base_url,
+        base_url=application_config.stt_base_url,
         http_client=shared_http_client,
     )
     speech_synthesis_repository = SpeechSynthesisRepository(
-        base_url=application_config.speaches_base_url,
+        base_url=application_config.tts_base_url,
         http_client=shared_http_client,
     )
     tutor_prompt_service = TutorPromptService()
