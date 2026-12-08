@@ -131,6 +131,13 @@ a re-download on the next start; on slow connections let the helper container
 finish (watch it with `docker compose logs -f llama-model-fetch`) before
 using the app.
 
+**`Warning: You are sending unauthenticated requests to the HF Hub`.**
+This is informational, not an error: the models are public and download
+anonymously. To get higher rate limits and faster downloads, create a free
+token at https://huggingface.co/settings/tokens and put it into `HF_TOKEN`
+in `.env`, then run `docker compose up -d llama-model-fetch`. An empty
+`HF_TOKEN` keeps anonymous access.
+
 **GPU.**
 The `llama-server`, `llama-tts-server` and `whisper-server` containers request
 all GPUs through the NVIDIA device plugin. For CPU-only hosts remove the

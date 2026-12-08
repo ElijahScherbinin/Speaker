@@ -45,6 +45,7 @@ services:
       - LLM_MODEL=${LLM_MODEL:-lmstudio-community/gemma-4-E4B-it-GGUF}
       - TTS_MODEL=${TTS_MODEL:-ggml-org/Kokoro-82M-GGUF}
       - WHISPER_MODEL=${WHISPER_MODEL:-small}
+      - HF_TOKEN=${HF_TOKEN:-}
     restart: "no"
 
   llama-server:
