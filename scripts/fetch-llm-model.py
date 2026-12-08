@@ -153,8 +153,11 @@ class SpeechModelFetcher:
             os.link(downloaded_file_path, fixed_file_path)
 
     def _remove_unused_model_files(self, used_model_file_names: set[str]) -> None:
-        for model_file_path in sorted(self._models_directory_path.glob("*")):
-            if model_file_path.name not in used_model_file_names:
+        for model_file_path in sorted(self._models_directory_path.iterdir()):
+            if (
+                model_file_path.is_file()
+                and model_file_path.name not in used_model_file_names
+            ):
                 model_file_path.unlink()
 
 
