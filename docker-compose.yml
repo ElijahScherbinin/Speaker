@@ -132,20 +132,6 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  speech-preload:
-    build:
-      context: ./scripts
-      dockerfile: Dockerfile.preload
-    container_name: speaker-speech-preload
-    environment:
-      - LLM_TTS_BASE_URL=http://llama-tts-server:8080
-      - WHISPER_BASE_URL=http://whisper-server:8080
-      - TTS_VOICE=${TTS_VOICE:-af_heart}
-    depends_on:
-      - llama-tts-server
-      - whisper-server
-    restart: "no"
-
 volumes:
   speech-models-cache:
   sessions-data:

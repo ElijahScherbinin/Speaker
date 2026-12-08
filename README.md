@@ -38,8 +38,6 @@ On the first start the helper container prepares the models:
 - `llama-server` (llama.cpp) serves the LLM as an OpenAI-compatible API on port
   8081, `llama-tts-server` serves Kokoro TTS on port 8082, `whisper-server`
   (whisper.cpp) serves STT on port 8083.
-- `speech-preload` waits for the TTS and STT servers and warms both models
-  with a tiny request.
 
 Both helpers exit almost immediately on later starts (models are already
 downloaded).
