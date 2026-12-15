@@ -9,6 +9,7 @@ dist/
 .env
 *.local.env
 hf-cache/
+cache_models/
 *.wav
 *.mp3
 .DS_Store

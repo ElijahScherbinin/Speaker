@@ -32,7 +32,8 @@ On the first start the helper container prepares the models:
 - `llama-model-fetch` downloads the LLM GGUF
   (`lmstudio-community/gemma-4-E4B-it-GGUF`, ~5.0 GB), the Kokoro TTS GGUF
   (`ggml-org/Kokoro-82M-GGUF`, ~270 MB) and the Whisper ggml model (`small`,
-  ~466 MB) into the `speech-models-cache` volume, renaming them to the fixed
+  ~466 MB) into the `cache_models` directory next to `docker-compose.yml`,
+  renaming them to the fixed
   file names `llm-model.gguf`, `kokoro-model.gguf`, `kokoro-mmproj.gguf` and
   `whisper-model.bin`.
 - `llama-server` (llama.cpp) serves the LLM as an OpenAI-compatible API on port
@@ -96,7 +97,7 @@ LLM_MODEL=<hf repo id with single-file GGUF weights>
 
 The fetcher picks the best single-file quantization automatically
 (Q4_K_M, then Q4_K_S, Q4_0, Q5_K_M, ...) and stores it as a fixed
-`llm-model.gguf` in the `speech-models-cache` volume; the same `LLM_MODEL`
+`llm-model.gguf` in the `cache_models` directory; the same `LLM_MODEL`
 value is used as the model alias by the backend and `llama-server`. After
 changing it run `docker compose up -d llama-model-fetch llama-server`.
 
@@ -124,12 +125,13 @@ If a port is taken, change the left side of the `ports:` mapping in
 `docker-compose.yml` (and `VITE_API_BASE_URL` if the backend port changed).
 
 **Model cache.**
-All models are downloaded into the `speech-models-cache` Docker volume
+All models are downloaded into the `cache_models` directory next to
+`docker-compose.yml` (bind-mounted into the containers as `/models`)
 automatically by the `llama-model-fetch` helper container on every
-`docker compose up -d`. Deleting the volume (`docker compose down -v`) forces
-a re-download on the next start; on slow connections let the helper container
-finish (watch it with `docker compose logs -f llama-model-fetch`) before
-using the app.
+`docker compose up -d`. Deleting the directory contents
+(`rm -rf cache_models/*`) forces a re-download on the next start; on slow
+connections let the helper container finish (watch it with
+`docker compose logs -f llama-model-fetch`) before using the app.
 
 **`Warning: You are sending unauthenticated requests to the HF Hub`.**
 This is informational, not an error: the models are public and download

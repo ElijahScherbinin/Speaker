@@ -40,7 +40,7 @@ services:
       dockerfile: Dockerfile.fetch
     container_name: speaker-llama-model-fetch
     volumes:
-      - speech-models-cache:/models
+      - ./cache_models:/models
     environment:
       - LLM_MODEL=${LLM_MODEL:-lmstudio-community/gemma-4-E4B-it-GGUF}
       - TTS_MODEL=${TTS_MODEL:-ggml-org/Kokoro-82M-GGUF}
@@ -54,7 +54,7 @@ services:
     ports:
       - "8081:8080"
     volumes:
-      - speech-models-cache:/models
+      - ./cache_models:/models
     command: >
       --host 0.0.0.0 --port 8080
       --model /models/llm-model.gguf
@@ -83,7 +83,7 @@ services:
     ports:
       - "8082:8080"
     volumes:
-      - speech-models-cache:/models
+      - ./cache_models:/models
     command: >
       --host 0.0.0.0 --port 8080
       --model /models/kokoro-model.gguf
@@ -112,7 +112,7 @@ services:
     ports:
       - "8083:8080"
     volumes:
-      - speech-models-cache:/models
+      - ./cache_models:/models
     command: >
       --host 0.0.0.0 --port 8080
       --model /models/whisper-model.bin
@@ -134,5 +134,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  speech-models-cache:
   sessions-data:

@@ -194,8 +194,8 @@ frontend/src/
   и правок кода. После изменений достаточно запушить коммит и выполнить
   `git pull && docker compose build && docker compose up -d` в `/home/main/speacker`.
 - Все операции docker compose выполняются из `/home/main/speacker`. Не смешивать
-  стеки: рабочий volume моделей — `speacker_speech-models-cache`, создаваемый
-  каталогом деплоя; старые volumes других каталогов не подключать.
+  стеки: модели кэшируются в bind-каталоге `/home/main/speacker/cache_models`
+  (монтируется как `/models`); старые volumes других каталогов не подключать.
 - `.env` в `/home/main/speacker` создаётся из `.env.example`; `LLM_BASE_URL`
   указывает на внутрисетевой сервис `llama-server` compose-стека.
 - Проверка развёртывания: `scripts/smoke-check.ps1` против запущенного стека —
